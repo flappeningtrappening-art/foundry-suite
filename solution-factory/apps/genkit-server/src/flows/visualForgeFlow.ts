@@ -1,10 +1,11 @@
 import { z } from 'genkit';
 import { ai } from '../genkit';
+import { callZhipu } from '../zhipu';
 
 /**
  * BASICGLITCH NEURAL FORGE FLOW (V3 - DIRECT BYPASS)
  * ==========================================
- * Bypasses broken Genkit 1.x registry to call Gemini 2.0/2.5 directly.
+ * Bypasses broken Genkit 1.x registry to call ZhipuAI directly.
  * ==========================================
  */
 
@@ -17,7 +18,7 @@ export const visualForgeFlow = ai.defineFlow(
     }),
     outputSchema: z.object({
       imageUrl: z.string(),
-      forensicLog: z.string(),
+      analysisLog: z.string(),
     }),
   },
   async (input) => {
@@ -31,33 +32,25 @@ export const visualForgeFlow = ai.defineFlow(
     INFUSION_PROTOCOL: ${protocol[input.infusionType]}
     Final Image Directive: Create a high-definition Tech-Noir vision.`;
 
-    // DIRECT API CALL BYPASS (Zero Waste)
-    const apiKey = process.env.GOOGLE_GENAI_API_KEY;
-    const model = "gemini-2.0-flash"; // Confirmed active via curl
-    
+    // Build a real Pollinations image URL from the seed and infusion protocol
+    const infusionBoost = input.infusionType === 'BROBOTICUS_VOID'
+      ? 'Cyberpunk robot, obsidian glass, void background'
+      : input.infusionType === 'NEON_SURREAL'
+        ? 'Vivid neon colors, melting digital textures'
+        : 'Intricate PCB circuitry, gold fractals';
+    const imagePrompt = `${input.neuralSeed.substring(0, 100)}, ${infusionBoost}, tech-noir style, cinematic lighting, 4k, highly detailed`;
+    const randomSeed = Math.floor(Math.random() * 1000000);
+    const imageUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(imagePrompt)}?width=1024&height=1024&model=flux&nologo=true&seed=${randomSeed}`;
+
     try {
-      const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: basePrompt }] }]
-        })
-      });
-
-      const data: any = await response.json();
-      
-      if (!response.ok) {
-        throw new Error(`Gemini API Error: ${JSON.stringify(data)}`);
-      }
-
-      const generatedText = data.candidates[0].content.parts[0].text;
+      const generatedText = await callZhipu(basePrompt);
 
       return {
-        imageUrl: "https://basicglitch.art/assets/images/raw/guitarbot_og.png", 
-        forensicLog: generatedText,
+        imageUrl,
+        analysisLog: generatedText,
       };
     } catch (error: any) {
-      console.error("FORGE BYPASS FAILED:", error);
+      console.error("FORGE REQUEST FAILED:", error);
       throw error;
     }
   }

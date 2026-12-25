@@ -8,9 +8,17 @@ export async function middleware(request: NextRequest) {
     },
   })
 
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL
+  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY
+
+  // Missing env vars should not crash every request; pages/APIs enforce auth.
+  if (!supabaseUrl || !supabaseAnonKey) {
+    return response
+  }
+
   const supabase = createServerClient(
-    process.env.SUPABASE_URL!,
-    process.env.SUPABASE_ANON_KEY!,
+    supabaseUrl,
+    supabaseAnonKey,
     {
       cookies: {
         get(name: string) {
@@ -58,13 +66,13 @@ export async function middleware(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser()
 
-  // if user is signed in and the current path is not the home page, redirect them to the home page
-  if (user && ['/login', '/confirm', '/auth/callback'].includes(request.nextUrl.pathname)) {
+  // Signed-in users do not need the login/confirm screens (callback must stay reachable).
+  if (user && ['/login', '/confirm'].includes(request.nextUrl.pathname)) {
     return NextResponse.redirect(new URL('/', request.url))
   }
 
-  // if user is not signed in and the current path is not the login page, redirect them to the login page
-  if (!user && !['/login', '/auth/callback'].includes(request.nextUrl.pathname)) {
+  // Unauthenticated visitors are sent to the login page.
+  if (!user && !['/login', '/auth/callback', '/auth/auth-code-error'].includes(request.nextUrl.pathname)) {
     return NextResponse.redirect(new URL('/login', request.url))
   }
 
@@ -75,10 +83,11 @@ export const config = {
   matcher: [
     /*
      * Match all request paths except for the ones starting with:
+     * - api (API routes check auth themselves)
      * - _next/static (static files)
      * - _next/image (image optimization files)
      * - favicon.ico (favicon file)
      */
-    '/((?!_next/static|_next/image|favicon.ico).*)',
+    '/((?!api|_next/static|_next/image|favicon.ico).*)',
   ],
 }

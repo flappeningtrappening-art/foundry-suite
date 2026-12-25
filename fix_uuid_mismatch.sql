@@ -6,7 +6,7 @@ DROP FUNCTION IF EXISTS match_document_sections(vector, double precision, intege
 
 -- 2. Re-create with 'uuid' instead of 'bigint' for the ID column
 CREATE OR REPLACE FUNCTION match_document_sections (
-  query_embedding vector(768),
+  query_embedding vector(1024),
   match_threshold float,
   match_count int,
   filter_case_id uuid

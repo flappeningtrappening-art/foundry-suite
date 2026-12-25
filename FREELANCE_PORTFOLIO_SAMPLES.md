@@ -20,14 +20,14 @@ Use these samples to fill out your "Portfolio" section on Upwork and Fiverr. The
 >
 > The primary suite is a true retreat, offering spa-inspired amenities that dissolve the stress of the day. This isn't just a home; it’s a canvas for a life well-lived.
 >
-> **Forensic Notes:**
+> **Review Notes:**
 >
 > - _Verified:_ Radiant heat system upgraded in 2023 (Permit #4492).
 > - _Verified:_ Roof recoated with 10-year silicone warranty (Aug 2024).
 
 ---
 
-## 🕵️ SAMPLE 2: Forensic Risk Assessment (Spectre Intel)
+## 🕵️ SAMPLE 2: Property Risk Assessment (Spectre Intel)
 
 **Client Brief:**
 

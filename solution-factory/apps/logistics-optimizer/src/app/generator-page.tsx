@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { MapPin, Navigation, Play, Trash2, Upload, FileText, CheckCircle2, Loader2, List, Download, Plus } from "lucide-react";
@@ -14,17 +14,21 @@ import Papa from "papaparse";
 
 mapboxgl.accessToken = process.env.NEXT_PUBLIC_MAPBOX_TOKEN || "";
 
+type Stop = { id: string; address: string; lng: number; lat: number };
+
 export default function LogisticsDashboard({ user }: { user: any }) {
-  const [stops, setStops] = useState<any[]>([]);
+  const [stops, setStops] = useState<Stop[]>([]);
   const [newStop, setNewStop] = useState("");
   const [isOptimizing, setIsOptimizing] = useState(false);
+  const [isGeocoding, setIsGeocoding] = useState(false);
   const [optimizedRoute, setOptimizedRoute] = useState<any>(null);
   const mapContainer = useRef<any>(null);
   const map = useRef<mapboxgl.Map | null>(null);
   const markers = useRef<mapboxgl.Marker[]>([]);
+  const supabase = createClient();
 
   useEffect(() => {
-    if (map.current) return; // initialize map only once
+    if (!user || map.current || !mapContainer.current) return; // initialize map only once, after the container exists
     map.current = new mapboxgl.Map({
       container: mapContainer.current,
       style: "mapbox://styles/mapbox/dark-v11",
@@ -54,36 +58,62 @@ export default function LogisticsDashboard({ user }: { user: any }) {
             paint: { "line-color": "#3b82f6", "line-width": 4, "line-opacity": 0.75 }
         });
     });
-  }, []);
+  }, [user]);
+
+  async function geocodeAddress(address: string): Promise<[number, number] | null> {
+    if (!mapboxgl.accessToken) {
+      alert("Mapbox token is missing. Set NEXT_PUBLIC_MAPBOX_TOKEN in .env.local.");
+      return null;
+    }
+    const res = await fetch(
+      `https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(address)}.json?access_token=${mapboxgl.accessToken}&limit=1`
+    );
+    if (!res.ok) return null;
+    const data = await res.json();
+    const center = data.features?.[0]?.center;
+    return center ? [center[0], center[1]] : null;
+  }
+
+  // Adds a marker + fits the map and returns the new list of stops.
+  const withStop = (address: string, center: [number, number], existing: Stop[]): Stop[] => {
+    const stop: Stop = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      address,
+      lng: center[0],
+      lat: center[1],
+    };
+    if (map.current) {
+      const marker = new mapboxgl.Marker({ color: "#3b82f6" })
+          .setLngLat(center)
+          .setPopup(new mapboxgl.Popup().setText(address))
+          .addTo(map.current);
+      markers.current.push(marker);
+    }
+    const next = [...existing, stop];
+    if (map.current) {
+      const bounds = new mapboxgl.LngLatBounds();
+      next.forEach(s => bounds.extend([s.lng, s.lat]));
+      map.current.fitBounds(bounds, { padding: 50 });
+    }
+    return next;
+  };
 
   const addStop = async () => {
-    if (!newStop) return;
-    
-    // Geocode address via Mapbox
+    if (!newStop.trim()) return;
+    setIsGeocoding(true);
     try {
-        const res = await fetch(`https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(newStop)}.json?access_token=${mapboxgl.accessToken}`);
-        const data = await res.json();
-        const center = data.features[0]?.center;
-        
-        if (center) {
-            const stop = { id: Date.now(), address: newStop, lng: center[0], lat: center[1] };
-            setStops([...stops, stop]);
-            setNewStop("");
-            
-            // Add marker to map
-            const marker = new mapboxgl.Marker({ color: "#3b82f6" })
-                .setLngLat(center)
-                .setPopup(new mapboxgl.Popup().setHTML(`<p class="text-xs font-bold">${newStop}</p>`))
-                .addTo(map.current!);
-            markers.current.push(marker);
-            
-            // Fit map
-            const bounds = new mapboxgl.LngLatBounds();
-            [...stops, stop].forEach(s => bounds.extend([s.lng, s.lat]));
-            map.current?.fitBounds(bounds, { padding: 50 });
-        }
+      const center = await geocodeAddress(newStop.trim());
+      if (!center) {
+        alert(`Could not find "${newStop}". Try a more complete address.`);
+        return;
+      }
+      setStops(prev => withStop(newStop.trim(), center, prev));
+      setNewStop("");
     } catch (err) {
-        console.error("Geocoding failed", err);
+      console.error("Geocoding failed", err);
+      alert("Geocoding failed. Check your connection and Mapbox token.");
+    } finally {
+      setIsGeocoding(false);
     }
   };
 
@@ -109,22 +139,28 @@ export default function LogisticsDashboard({ user }: { user: any }) {
         const res = await fetch(`https://api.mapbox.com/optimized-trips/v1/mapbox/driving/${coords}?access_token=${mapboxgl.accessToken}&geometries=geojson&overview=full`);
         const data = await res.json();
         
-        if (data.trips && data.trips[0]) {
-            const trip = data.trips[0];
-            setOptimizedRoute(trip);
-            
-            // Update line on map
-            if (map.current?.getSource("route")) {
-                (map.current.getSource("route") as mapboxgl.GeoJSONSource).setData(trip.geometry);
-            }
-            
-            // Re-order stops in list based on optimized sequence
-            const newOrder = data.waypoints.sort((a: any, b: any) => a.waypoint_index - b.waypoint_index);
-            const orderedStops = newOrder.map((w: any) => stops[w.location_index]);
-            setStops(orderedStops);
+        if (!res.ok || data.code !== "Ok" || !data.trips?.[0]) {
+          alert(data.message || "Route optimization failed. Check your Mapbox token and try again.");
+          return;
+        }
+
+        const trip = data.trips[0];
+        setOptimizedRoute(trip);
+
+        // Update line on map
+        if (map.current?.getSource("route")) {
+            (map.current.getSource("route") as mapboxgl.GeoJSONSource).setData(trip.geometry);
+        }
+
+        // Re-order stops in list based on optimized sequence
+        if (Array.isArray(data.waypoints)) {
+          const newOrder = [...data.waypoints].sort((a: any, b: any) => a.waypoint_index - b.waypoint_index);
+          const orderedStops = newOrder.map((w: any) => stops[w.location_index]).filter(Boolean);
+          if (orderedStops.length === stops.length) setStops(orderedStops);
         }
     } catch (err) {
         console.error("Optimization failed", err);
+        alert("Route optimization failed. Check your connection.");
     } finally {
         setIsOptimizing(false);
     }
@@ -132,24 +168,53 @@ export default function LogisticsDashboard({ user }: { user: any }) {
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-        Papa.parse(file, {
-            header: true,
-            skipEmptyLines: true,
-            complete: (results) => {
-                // For simplicity, assume first column is address
-                const field = results.meta.fields?.[0];
-                if (field) {
-                    results.data.forEach((row: any) => {
-                        // We would ideally batch geocode here
-                        // For prototype, we'll just add the first few
-                        console.log("Bulk adding:", row[field]);
-                    });
-                    alert("Bulk addresses parsed. In a production environment, we would batch geocode these now.");
-                }
-            },
-        });
-    }
+    if (!file) return;
+    Papa.parse(file, {
+      header: true,
+      skipEmptyLines: true,
+      complete: async (results) => {
+        const field = results.meta.fields?.[0];
+        if (!field) {
+          alert("The CSV has no columns.");
+          return;
+        }
+        const MAX_BULK_STOPS = 25;
+        const addresses = results.data
+          .map((row: any) => String(row[field] || "").trim())
+          .filter(Boolean)
+          .slice(0, MAX_BULK_STOPS);
+
+        if (addresses.length === 0) {
+          alert("No addresses found in the CSV's first column.");
+          return;
+        }
+
+        setIsGeocoding(true);
+        let nextStops = [...stops];
+        let added = 0;
+        try {
+          for (const address of addresses) {
+            const center = await geocodeAddress(address);
+            if (center) {
+              nextStops = withStop(address, center, nextStops);
+              setStops(nextStops);
+              added++;
+            }
+          }
+          if (added < addresses.length) {
+            alert(`Added ${added} of ${addresses.length} addresses. Some addresses could not be geocoded.`);
+          }
+        } finally {
+          setIsGeocoding(false);
+          e.target.value = "";
+        }
+      },
+    });
+  };
+
+  const handleLogout = async () => {
+    await supabase.auth.signOut();
+    window.location.href = "/login";
   };
 
   if (!user) {
@@ -171,7 +236,7 @@ export default function LogisticsDashboard({ user }: { user: any }) {
         </div>
         <div className="flex items-center gap-4">
             <span className="text-xs font-medium text-muted-foreground">{user.email}</span>
-            <Button variant="outline" size="sm" asChild><Link href="/">Logout</Link></Button>
+            <Button variant="outline" size="sm" onClick={handleLogout}>Logout</Button>
         </div>
       </header>
 
@@ -188,7 +253,9 @@ export default function LogisticsDashboard({ user }: { user: any }) {
                         <Label htmlFor="address">New Address</Label>
                         <div className="flex gap-2">
                             <Input id="address" placeholder="e.g. 123 Main St" value={newStop} onChange={(e) => setNewStop(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addStop()} />
-                            <Button size="icon" onClick={addStop}><Plus className="h-4 w-4" /></Button>
+                            <Button size="icon" onClick={addStop} disabled={isGeocoding}>
+                              {isGeocoding ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+                            </Button>
                         </div>
                     </div>
                     <div className="relative">
@@ -198,7 +265,7 @@ export default function LogisticsDashboard({ user }: { user: any }) {
                     <label className="flex items-center justify-center w-full h-12 border-2 border-dashed rounded-lg cursor-pointer hover:bg-muted/50 transition-colors">
                         <Upload className="h-4 w-4 text-muted-foreground mr-2" />
                         <span className="text-xs font-bold text-muted-foreground">Upload CSV</span>
-                        <input type="file" accept=".csv" className="hidden" onChange={handleFileUpload} />
+                        <input type="file" accept=".csv" className="hidden" onChange={handleFileUpload} disabled={isGeocoding} />
                     </label>
                 </CardContent>
             </Card>
@@ -239,7 +306,7 @@ export default function LogisticsDashboard({ user }: { user: any }) {
         {/* Right: The Map */}
         <div ref={mapContainer} className="flex-1 bg-muted relative">
             <div className="absolute top-4 right-4 z-10 flex flex-col gap-2">
-                <Button variant="secondary" size="sm" className="shadow-md bg-white/90 backdrop-blur-sm">
+                <Button variant="secondary" size="sm" className="shadow-md bg-white/90 backdrop-blur-sm" disabled>
                     <Navigation className="mr-2 h-4 w-4" /> Real-time Sync
                 </Button>
             </div>

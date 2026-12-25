@@ -1,17 +1,13 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { GoogleGenerativeAI } from "@google/generative-ai";
-
-// Initialize the Google Generative AI client
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || "");
 
 export async function POST(request: Request) {
   // 1. Check for API Key
-  if (!process.env.GEMINI_API_KEY) {
+  if (!process.env.ZHIPUAI_API_KEY) {
     return new NextResponse(
       JSON.stringify({
         error:
-          "Missing GEMINI_API_KEY. Please add it to your .env.local file.",
+          "Missing ZHIPUAI_API_KEY. Please add it to your .env.local file.",
       }),
       {
         status: 500,
@@ -96,9 +92,10 @@ export async function POST(request: Request) {
     }
   }
 
-  // 6. Call the Gemini AI model
+  // 6. Call the ZhipuAI model (OpenAI-compatible chat completions API)
   try {
-    const model = genAI.getGenerativeModel({ model: "gemini-flash-latest" });
+    const model = process.env.ZHIPUAI_MODEL || "glm-4.6v-flash";
+    const apiBase = (process.env.ZHIPUAI_API_BASE || "https://open.bigmodel.cn/api/paas/v4/").replace(/\/+$/, "");
 
     const prompt = `You are an expert content creator specializing in viral Twitter threads.
     Your task is to generate a compelling, engaging, and well-structured Twitter thread based on the following topic.
@@ -118,9 +115,29 @@ export async function POST(request: Request) {
 
     Generate the thread now.`;
 
-    const result = await model.generateContent(prompt);
-    const response = await result.response;
-    const thread = response.text();
+    const aiResponse = await fetch(`${apiBase}/chat/completions`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${process.env.ZHIPUAI_API_KEY}`,
+      },
+      body: JSON.stringify({
+        model,
+        messages: [{ role: "user", content: prompt }],
+        temperature: 0.7,
+        stream: false,
+      }),
+    });
+    const aiData: any = await aiResponse.json().catch(() => null);
+    if (!aiResponse.ok) {
+      console.error("ZhipuAI API error:", aiData);
+      throw new Error(`ZhipuAI API error (${aiResponse.status})`);
+    }
+
+    const thread = aiData?.choices?.[0]?.message?.content;
+    if (typeof thread !== "string" || !thread.trim()) {
+      throw new Error("ZhipuAI returned no thread.");
+    }
 
     // 7. Log Usage
     await supabase.from("usage_logs").insert({

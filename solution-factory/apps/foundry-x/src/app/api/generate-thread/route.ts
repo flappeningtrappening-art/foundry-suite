@@ -69,16 +69,16 @@ export async function POST(request: Request) {
     // DELEGATE TO INTEL BRAIN (Python Analytic Service)
     const analyticServiceUrl = process.env.ANALYTIC_SERVICE_URL || "http://localhost:8000/api/v1/analyze";
     
-    // Construct a forensic content prompt
-    const forensicQuery = `
+    // Construct a document-grounded content prompt
+    const analysisQuery = `
       TASK: Generate a high-impact, viral Twitter (X) thread (7-10 tweets) about: "${topic}".
       
       ${styleInstructions}
       
-      FORENSIC GOAL: 
+      GOAL: 
       1. Cross-reference the topic with the uploaded source documents.
-      2. Extract specific "Data Nuggets", "Timeline Events", or "Critical Stats" from the documents.
-      3. Weave these forensic facts into the thread to establish authority.
+      2. Extract specific facts, timeline events, or key stats from the documents.
+      3. Weave these facts into the thread to support the claims.
       4. Use a strong hook for the first tweet.
       
       OUTPUT FORMAT:
@@ -91,16 +91,22 @@ export async function POST(request: Request) {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        query: forensicQuery,
-        case_id: caseId || "thread-context", 
+        query: analysisQuery,
+        case_id: caseId || "00000000-0000-0000-0000-000000000000", 
         user_id: user.id,
         include_general_knowledge: true
       }),
     });
 
     if (!response.ok) {
-      const errorData = await response.json();
-      throw new Error(errorData.detail || "Analytic Service failed");
+      const errorText = await response.text();
+      let detail: any = errorText;
+      try {
+        detail = JSON.parse(errorText).detail || errorText;
+      } catch {
+        // keep raw text
+      }
+      throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
     }
 
     const data = await response.json();

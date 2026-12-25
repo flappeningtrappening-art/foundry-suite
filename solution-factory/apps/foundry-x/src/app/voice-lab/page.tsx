@@ -128,7 +128,7 @@ export default function VoiceLabPage() {
       <div className="flex items-center justify-between mb-8">
         <div>
           <h1 className="text-4xl font-bold mb-2">The Voice Lab</h1>
-          <p className="text-muted-foreground">Digital Ghostwriting Training Center</p>
+          <p className="text-muted-foreground">Writing Style Training</p>
         </div>
         <Button variant="outline" asChild><Link href="/">Back to Generator</Link></Button>
       </div>

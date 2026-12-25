@@ -11,9 +11,15 @@ export async function POST(request: Request) {
 
   const { query, caseId, includeGeneralKnowledge } = await request.json();
 
+  if (!query || !caseId) {
+    return new NextResponse("Missing query or caseId", { status: 400 });
+  }
+
   try {
-    // Force trailing slash to prevent 307 redirects
-    const analyticServiceUrl = "http://localhost:8000/api/v1/analyze/";
+    // Force trailing slash to prevent 307 redirects from the FastAPI route
+    const analyticServiceUrl = (process.env.ANALYTIC_SERVICE_URL || "http://localhost:8000/api/v1/analyze")
+      .trim()
+      .replace(/\/+$/, "") + "/";
 
     const response = await fetch(analyticServiceUrl, {
       method: "POST",
@@ -27,8 +33,14 @@ export async function POST(request: Request) {
     });
 
     if (!response.ok) {
-      const errorData = await response.json();
-      throw new Error(errorData.detail || "Analytic Service failed");
+      const errorText = await response.text();
+      let detail: any = errorText;
+      try {
+        detail = JSON.parse(errorText).detail || errorText;
+      } catch {
+        // keep raw text
+      }
+      throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
     }
 
     const data = await response.json();

@@ -19,6 +19,7 @@ export default function FieldServiceDashboard({ user }: { user: any }) {
 
   useEffect(() => {
     if (user) loadJobs();
+    else setIsLoading(false);
   }, [user]);
 
   const loadJobs = async () => {
@@ -42,6 +43,16 @@ export default function FieldServiceDashboard({ user }: { user: any }) {
     }
     setIsCreating(false);
   };
+
+  if (!user) {
+    return (
+      <div className="flex flex-col items-center justify-center flex-1 px-6 text-center py-20">
+        <h1 className="text-4xl font-bold mb-4">FOUNDRY FIELD</h1>
+        <p className="mb-6">Log in to manage field reports.</p>
+        <Button asChild><Link href="/login">Log In</Link></Button>
+      </div>
+    );
+  }
 
   if (isLoading) return <div className="p-20 text-center animate-pulse">Initializing FOUNDRY FIELD...</div>;
 
@@ -114,17 +125,20 @@ function JobEditor({ job, onBack }: { job: any, onBack: () => void }) {
     try {
         const { data: { user } } = await supabase.auth.getUser();
         const path = `${user!.id}/jobs/${job.id}/${Date.now()}-${file.name}`;
-        await supabase.storage.from("field-photos").upload(path, file);
+        const { error: uploadError } = await supabase.storage.from("field-photos").upload(path, file);
+        if (uploadError) throw uploadError;
         
-        await supabase.from("job_entries").insert({
+        const { error: insertError } = await supabase.from("job_entries").insert({
             job_id: job.id,
             user_id: user!.id,
             photo_path: path,
             notes: "Initial capture..."
         });
+        if (insertError) throw insertError;
         loadEntries();
-    } catch (err) {
+    } catch (err: any) {
         console.error(err);
+        alert(`Upload failed: ${err.message || err}`);
     } finally {
         setIsUploading(false);
     }

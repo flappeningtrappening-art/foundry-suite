@@ -53,7 +53,7 @@ export function GeneratorPage({ user }: { user: any }) {
   const [styles, setStyles] = useState<any[]>([]);
   const [selectedStyleId, setSelectedStyleId] = useState<string>("");
 
-  // Forensic State
+  // Document State
   const [documents, setDocuments] = useState<any[]>([]);
   const [isUploading, setIsUploading] = useState(false);
   
@@ -67,6 +67,7 @@ export function GeneratorPage({ user }: { user: any }) {
   });
   const [bulkResults, setBulkResults] = useState<{ address: string; listing: string; status: "pending" | "processing" | "completed" | "error" }[]>([]);
   const [currentBulkIndex, setCurrentBulkIndex] = useState(-1);
+  const [bulkError, setBulkError] = useState<string | null>(null);
 
   const supabase = createClient();
   const reportRef = useRef<HTMLDivElement>(null);
@@ -108,7 +109,7 @@ export function GeneratorPage({ user }: { user: any }) {
       if (data.url) {
         window.location.href = data.url;
       } else {
-        throw new Error("Failed to create checkout session");
+        throw new Error(data.error || "Failed to create checkout session");
       }
     } catch (err: any) {
       setError(err.message);
@@ -116,7 +117,7 @@ export function GeneratorPage({ user }: { user: any }) {
     }
   };
 
-  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
+  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | React.ChangeEvent<HTMLTextAreaElement>["target"] | HTMLSelectElement>) => {
     const { id, value } = e.target;
     setFormData((prev) => ({ ...prev, [id]: value }));
   };
@@ -136,7 +137,7 @@ export function GeneratorPage({ user }: { user: any }) {
         body: JSON.stringify({ 
           ...formData, 
           styleId: selectedStyleId,
-          documentIds: documents.map(d => d.id) // Pass forensic evidence
+          documentIds: documents.map(d => d.id) // Pass uploaded documents
         }),
       });
 
@@ -160,7 +161,7 @@ export function GeneratorPage({ user }: { user: any }) {
 
     setIsUploading(true);
     try {
-      const filePath = `realty/${Date.now()}-${file.name}`; // Simplified path
+      const filePath = `${user.id}/realty/${Date.now()}-${file.name}`;
       const { data: uploadData, error: uploadError } = await supabase.storage
         .from("case-files")
         .upload(filePath, file);
@@ -212,6 +213,105 @@ export function GeneratorPage({ user }: { user: any }) {
       body: JSON.stringify({ documentId: id })
     });
     await loadDocuments();
+  };
+
+  const handleCsvUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    Papa.parse(file, {
+      header: true,
+      skipEmptyLines: true,
+      complete: (results) => {
+        const headers = results.meta.fields || [];
+        setCsvHeaders(headers);
+        setCsvData(results.data as any[]);
+        setBulkResults([]);
+        setBulkError(null);
+
+        const findHeader = (candidates: string[]) =>
+          headers.find((h) => candidates.some((c) => h.toLowerCase().includes(c))) || "";
+
+        setMappings({
+          address: findHeader(["address", "property", "street"]),
+          price: findHeader(["price", "list"]),
+          features: findHeader(["feature", "description", "notes"]),
+        });
+        e.target.value = "";
+      },
+    });
+  };
+
+  const downloadBulkResults = () => {
+    const csv = Papa.unparse(bulkResults.map(r => ({
+      Address: r.address,
+      Generated_Listing: r.listing,
+      Status: r.status,
+    })));
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const link = document.body.appendChild(document.createElement("a"));
+    link.href = URL.createObjectURL(blob);
+    link.download = `bulk_listings_${new Date().getTime()}.csv`;
+    link.click();
+    link.remove();
+  };
+
+  const startBulkGeneration = async () => {
+    if (!mappings.address || csvData.length === 0) return;
+
+    setIsLoading(true);
+    setBulkError(null);
+    setIsQuotaExceeded(false);
+
+    const rows = csvData.filter((row) => String(row[mappings.address] || "").trim());
+    const initialResults = rows.map((row) => ({
+      address: String(row[mappings.address] || "").trim(),
+      listing: "",
+      status: "pending" as const,
+    }));
+
+    setBulkResults(initialResults);
+
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      setCurrentBulkIndex(i);
+      setBulkResults(prev => prev.map((res, idx) => i === idx ? { ...res, status: "processing" } : res));
+
+      try {
+        const response = await fetch("/api/generate-listing", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            address: initialResults[i].address,
+            beds: formData.beds,
+            baths: formData.baths,
+            sqft: formData.sqft,
+            price: (mappings.price && row[mappings.price]) || formData.price,
+            features: (mappings.features && row[mappings.features]) || formData.features,
+            tone: formData.tone,
+            styleId: selectedStyleId,
+            documentIds: documents.map(d => d.id),
+          }),
+        });
+
+        const data = await response.json();
+        if (!response.ok) {
+          if (data.isQuotaExceeded) {
+            setIsQuotaExceeded(true);
+            setBulkError("Free limit reached. Upgrade to Pro to finish the batch.");
+            setIsLoading(false);
+            setCurrentBulkIndex(-1);
+            return;
+          }
+          throw new Error(data.error || "Generation failed");
+        }
+
+        setBulkResults(prev => prev.map((res, idx) => i === idx ? { ...res, listing: data.listing, status: "completed" } : res));
+      } catch (err: any) {
+        setBulkResults(prev => prev.map((res, idx) => i === idx ? { ...res, status: "error" } : res));
+      }
+    }
+    setIsLoading(false);
+    setCurrentBulkIndex(-1);
   };
 
   // Helper to render text with interactive citations (Reusable from Intel)
@@ -278,10 +378,24 @@ export function GeneratorPage({ user }: { user: any }) {
       <div className="flex items-center justify-between w-full mb-8">
         <div>
           <h1 className="text-4xl font-bold italic tracking-tighter">FOUNDRY REALTY</h1>
-          <p className="text-muted-foreground uppercase text-xs tracking-widest font-semibold">Forensic Inventory Description Engine</p>
+          <p className="text-muted-foreground uppercase text-xs tracking-widest font-semibold">Property Listing Writer</p>
         </div>
         <Button variant="ghost" asChild><Link href="/voice-lab"><Mic className="mr-2 h-4 w-4" /> Voice Lab</Link></Button>
       </div>
+
+      {isQuotaExceeded && (
+        <Card className="mb-8 border-primary bg-primary/5 w-full">
+          <CardHeader>
+            <CardTitle>Free Limit Reached</CardTitle>
+            <CardDescription>
+              You have used all 3 free listings for today. Wait 24 hours or upgrade for unlimited listings and Bulk Mode.
+            </CardDescription>
+          </CardHeader>
+          <CardFooter>
+            <Button onClick={handleUpgrade} className="w-full">Upgrade to Pro for $29/mo</Button>
+          </CardFooter>
+        </Card>
+      )}
 
       <div className="w-full space-y-8">
         <div className="flex bg-muted p-1 rounded-lg w-fit mx-auto">
@@ -308,6 +422,33 @@ export function GeneratorPage({ user }: { user: any }) {
                       <Label htmlFor="address">Address</Label>
                       <Input id="address" placeholder="123 Maple St" value={formData.address} onChange={handleInputChange} />
                     </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="flex flex-col space-y-1.5">
+                        <Label htmlFor="beds">Beds</Label>
+                        <Input id="beds" type="number" min="0" placeholder="3" value={formData.beds} onChange={handleInputChange} />
+                      </div>
+                      <div className="flex flex-col space-y-1.5">
+                        <Label htmlFor="baths">Baths</Label>
+                        <Input id="baths" type="number" min="0" step="0.5" placeholder="2" value={formData.baths} onChange={handleInputChange} />
+                      </div>
+                      <div className="flex flex-col space-y-1.5">
+                        <Label htmlFor="sqft">Sq Ft</Label>
+                        <Input id="sqft" type="number" min="0" placeholder="1800" value={formData.sqft} onChange={handleInputChange} />
+                      </div>
+                      <div className="flex flex-col space-y-1.5">
+                        <Label htmlFor="price">Price</Label>
+                        <Input id="price" placeholder="$450,000" value={formData.price} onChange={handleInputChange} />
+                      </div>
+                    </div>
+                    <div className="flex flex-col space-y-1.5">
+                      <Label htmlFor="tone">Tone</Label>
+                      <select id="tone" className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm" value={formData.tone} onChange={handleInputChange}>
+                        <option value="Professional">Professional</option>
+                        <option value="Luxury">Luxury</option>
+                        <option value="Warm &amp; Inviting">Warm &amp; Inviting</option>
+                        <option value="Concise">Concise</option>
+                      </select>
+                    </div>
                     <div className="flex flex-col space-y-1.5">
                       <Label htmlFor="features">Manual Features</Label>
                       <Textarea id="features" placeholder="Pool, renovated kitchen..." value={formData.features} onChange={handleInputChange} />
@@ -322,14 +463,14 @@ export function GeneratorPage({ user }: { user: any }) {
                 </Card>
               </form>
 
-              {/* Forensic Evidence Locker */}
+              {/* Source Documents */}
               <Card>
                 <CardHeader>
                   <CardTitle className="text-lg flex items-center justify-between">
-                    Forensic Locker
+                    Document Locker
                     <label className="cursor-pointer hover:text-primary transition-colors">
                       <Upload className="h-5 w-5" />
-                      <input type="file" className="hidden" onChange={handleFileUpload} disabled={isUploading} />
+                      <input type="file" accept=".pdf,.txt" className="hidden" onChange={handleFileUpload} disabled={isUploading} />
                     </label>
                   </CardTitle>
                   <CardDescription>Upload inspection reports or disclosures to find hidden value/risks.</CardDescription>
@@ -337,7 +478,7 @@ export function GeneratorPage({ user }: { user: any }) {
                 <CardContent className="space-y-2">
                   {isUploading && <div className="p-3 text-xs animate-pulse bg-primary/5 rounded-md"><Loader2 className="inline mr-2 h-3 w-3 animate-spin" /> Uploading...</div>}
                   {documents.length === 0 && !isUploading ? (
-                    <div className="text-center py-8 text-muted-foreground text-xs border-2 border-dashed rounded-md">No forensic docs found.</div>
+                    <div className="text-center py-8 text-muted-foreground text-xs border-2 border-dashed rounded-md">No documents yet.</div>
                   ) : (
                     documents.map((doc) => (
                       <div key={doc.id} className="flex items-center gap-2 p-2 rounded-md bg-muted/50 text-[10px] border group">
@@ -358,7 +499,7 @@ export function GeneratorPage({ user }: { user: any }) {
                 <CardHeader className="border-b bg-muted/20 flex flex-row items-center justify-between">
                   <div>
                     <CardTitle className="text-xl">Inventory Intelligence</CardTitle>
-                    <CardDescription>The Truth-Grounded Property Description.</CardDescription>
+                    <CardDescription>The description checked against your documents.</CardDescription>
                   </div>
                   {generatedListing && (
                     <Button variant="outline" size="sm" onClick={() => handlePrint()}>
@@ -376,7 +517,7 @@ export function GeneratorPage({ user }: { user: any }) {
                     <div className="flex-1 flex flex-col items-center justify-center text-center p-12 opacity-50">
                       <ShieldCheck className="h-16 w-16 mb-4 text-muted-foreground" />
                       <p className="text-muted-foreground max-w-sm italic text-sm">
-                        Upload inspection reports and hit "Generate Listing" to create a forensically-verified description.
+                        Upload inspection reports and hit "Generate Listing" to create a description checked against your documents.
                       </p>
                     </div>
                   ) : (
@@ -409,12 +550,43 @@ export function GeneratorPage({ user }: { user: any }) {
             </div>
           </div>
         ) : (
-          /* Bulk Mode remains similar but uses the new logic */
           <div className="w-full grid grid-cols-1 lg:grid-cols-3 gap-8">
-            {/* Bulk Mode logic... same as before but could eventually be upgraded too */}
             <Card className="h-fit">
-              <CardHeader><CardTitle>Bulk Setup</CardTitle></CardHeader>
+              <CardHeader>
+                <CardTitle>Bulk Setup</CardTitle>
+                <CardDescription>Upload a CSV of properties and map the columns.</CardDescription>
+              </CardHeader>
               <CardContent className="space-y-6">
+                <div className="space-y-4 rounded-lg border p-4 bg-muted/20">
+                  <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Property Defaults</p>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="flex flex-col space-y-1.5">
+                      <Label htmlFor="bulk-beds">Beds</Label>
+                      <Input id="bulk-beds" type="number" min="0" placeholder="3" value={formData.beds} onChange={handleInputChange} />
+                    </div>
+                    <div className="flex flex-col space-y-1.5">
+                      <Label htmlFor="bulk-baths">Baths</Label>
+                      <Input id="bulk-baths" type="number" min="0" step="0.5" placeholder="2" value={formData.baths} onChange={handleInputChange} />
+                    </div>
+                    <div className="flex flex-col space-y-1.5">
+                      <Label htmlFor="bulk-sqft">Sq Ft</Label>
+                      <Input id="bulk-sqft" type="number" min="0" placeholder="1800" value={formData.sqft} onChange={handleInputChange} />
+                    </div>
+                    <div className="flex flex-col space-y-1.5">
+                      <Label htmlFor="bulk-price">Price</Label>
+                      <Input id="bulk-price" placeholder="$450,000" value={formData.price} onChange={handleInputChange} />
+                    </div>
+                  </div>
+                  <div className="flex flex-col space-y-1.5">
+                    <Label htmlFor="bulk-tone">Tone</Label>
+                    <Input id="bulk-tone" placeholder="Professional" value={formData.tone} onChange={handleInputChange} />
+                  </div>
+                  <div className="flex flex-col space-y-1.5">
+                    <Label htmlFor="bulk-features">Default Features</Label>
+                    <Textarea id="bulk-features" placeholder="Pool, renovated kitchen..." value={formData.features} onChange={handleInputChange} />
+                  </div>
+                </div>
+
                 <div className="space-y-2">
                   <Label>1. Upload CSV</Label>
                   <label className="flex flex-col items-center justify-center w-full h-32 border-2 border-dashed rounded-lg cursor-pointer bg-muted/5 hover:bg-muted/10 transition-colors">
@@ -422,12 +594,108 @@ export function GeneratorPage({ user }: { user: any }) {
                       <Upload className="w-8 h-8 mb-3 text-muted-foreground" />
                       <p className="text-sm text-muted-foreground">Click to upload CSV</p>
                     </div>
-                    <input type="file" className="hidden" accept=".csv" onChange={handleFileUpload} />
+                    <input type="file" className="hidden" accept=".csv" onChange={handleCsvUpload} />
                   </label>
+                  {csvData.length > 0 && (
+                    <p className="text-xs text-muted-foreground">{csvData.length} rows loaded.</p>
+                  )}
                 </div>
-                {/* ... Rest of bulk UI ... */}
+
+                {csvHeaders.length > 0 && (
+                  <>
+                    <div className="space-y-2">
+                      <Label>2. Map &apos;Address&apos; Column</Label>
+                      <select
+                        className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm"
+                        value={mappings.address}
+                        onChange={(e) => setMappings({ ...mappings, address: e.target.value })}
+                      >
+                        <option value="">Select column...</option>
+                        {csvHeaders.map(h => <option key={h} value={h}>{h}</option>)}
+                      </select>
+                    </div>
+                    <div className="space-y-2">
+                      <Label>3. Map &apos;Price&apos; Column (optional)</Label>
+                      <select
+                        className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm"
+                        value={mappings.price}
+                        onChange={(e) => setMappings({ ...mappings, price: e.target.value })}
+                      >
+                        <option value="">Use default price above</option>
+                        {csvHeaders.map(h => <option key={h} value={h}>{h}</option>)}
+                      </select>
+                    </div>
+                    <div className="space-y-2">
+                      <Label>4. Map &apos;Features&apos; Column (optional)</Label>
+                      <select
+                        className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm"
+                        value={mappings.features}
+                        onChange={(e) => setMappings({ ...mappings, features: e.target.value })}
+                      >
+                        <option value="">Use default features above</option>
+                        {csvHeaders.map(h => <option key={h} value={h}>{h}</option>)}
+                      </select>
+                    </div>
+                    <div className="space-y-2">
+                      <Label>5. Writing Voice</Label>
+                      <select
+                        className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm"
+                        value={selectedStyleId}
+                        onChange={(e) => setSelectedStyleId(e.target.value)}
+                      >
+                        <option value="">Default AI Voice</option>
+                        {styles.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                      </select>
+                    </div>
+                    <div className="space-y-4">
+                      <Button className="w-full" onClick={startBulkGeneration} disabled={isLoading || isQuotaExceeded || !mappings.address}>
+                        {isLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Play className="mr-2 h-4 w-4" />}
+                        {isLoading ? "Processing..." : "Start Bulk Generation"}
+                      </Button>
+                      {bulkResults.some(r => r.status === "completed") && (
+                        <Button variant="outline" className="w-full" onClick={downloadBulkResults}>
+                          <FileText className="mr-2 h-4 w-4" /> Download Results (.csv)
+                        </Button>
+                      )}
+                    </div>
+                  </>
+                )}
+                {bulkError && <Alert title="Bulk Mode" message={bulkError} />}
               </CardContent>
             </Card>
+
+            <div className="lg:col-span-2 space-y-4">
+              <div className="flex items-center justify-between">
+                <h3 className="font-semibold text-xl flex items-center"><List className="mr-2 h-5 w-5" /> Generation Queue ({bulkResults.length})</h3>
+                {isLoading && <span className="text-sm text-muted-foreground flex items-center"><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Processing row {currentBulkIndex + 1}...</span>}
+              </div>
+              <div className="space-y-4 max-h-[800px] overflow-y-auto pr-2">
+                {bulkResults.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center h-64 border-2 border-dashed rounded-xl text-muted-foreground bg-muted/5">
+                    <FileText className="h-12 w-12 mb-4 opacity-20" />
+                    <p>Upload a CSV to see the queue here.</p>
+                  </div>
+                ) : (
+                  bulkResults.map((res, i) => (
+                    <Card key={i} className={i === currentBulkIndex ? "border-primary shadow-md" : ""}>
+                      <CardHeader className="py-4">
+                        <div className="flex items-center justify-between">
+                          <CardTitle className="text-base truncate max-w-[80%]">{res.address}</CardTitle>
+                          {res.status === "completed" && <CheckCircle2 className="text-green-500 h-5 w-5" />}
+                          {res.status === "processing" && <Loader2 className="text-primary h-5 w-5 animate-spin" />}
+                          {res.status === "error" && <span className="text-destructive text-xs">Error</span>}
+                        </div>
+                      </CardHeader>
+                      {res.listing && (
+                        <CardContent className="pb-4 pt-0">
+                          <Textarea readOnly className="h-32 text-xs bg-muted/30" value={res.listing} />
+                        </CardContent>
+                      )}
+                    </Card>
+                  ))
+                )}
+              </div>
+            </div>
           </div>
         )}
       </div>

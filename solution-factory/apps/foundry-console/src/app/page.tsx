@@ -13,6 +13,13 @@ export default async function Home() {
     return redirect("/login");
   }
 
+  const signOut = async () => {
+    "use server";
+    const supabase = await createClient();
+    await supabase.auth.signOut();
+    return redirect("/login");
+  };
+
   return (
     <div className="p-4 md:p-8">
       <div className="flex items-center justify-between mb-8 pb-4 border-b border-zinc-200">
@@ -21,7 +28,7 @@ export default async function Home() {
           <p className="text-[10px] font-bold uppercase tracking-widest text-zinc-500">Authorized: {user.email}</p>
         </div>
         <div className="flex items-center gap-4">
-          <form action="/auth/signout" method="post">
+          <form action={signOut}>
             <button type="submit" className="text-[10px] font-bold uppercase tracking-widest text-zinc-400 hover:text-red-600 transition-colors">
               Lock Node
             </button>

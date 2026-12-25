@@ -4,9 +4,11 @@
 -- 1. Ensure RLS is enabled
 ALTER TABLE case_documents ENABLE ROW LEVEL SECURITY;
 
--- 2. Drop existing restrictive policies
+-- 2. Drop existing policies (makes this script safe to re-run)
 DROP POLICY IF EXISTS "Users can insert their own documents" ON case_documents;
 DROP POLICY IF EXISTS "Users can view their own documents" ON case_documents;
+DROP POLICY IF EXISTS "Users can delete their own documents" ON case_documents;
+DROP POLICY IF EXISTS "Service role can do everything" ON case_documents;
 
 -- 3. Create permissive but secure policies
 -- Allow users to see any document they own
@@ -27,4 +29,5 @@ CREATE POLICY "Users can delete their own documents"
 -- 4. Enable Service Role (for the background agents)
 CREATE POLICY "Service role can do everything"
     ON case_documents FOR ALL
-    USING (auth.role() = 'service_role');
+    USING (auth.role() = 'service_role')
+    WITH CHECK (auth.role() = 'service_role');

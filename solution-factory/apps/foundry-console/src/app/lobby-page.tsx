@@ -30,7 +30,9 @@ const FOUNDRY_TOOLS = [
 
 export default function LobbyDashboard({ user }: { user: any }) {
   const [cases, setCases] = useState<any[]>([]);
+  const [vaultCount, setVaultCount] = useState<number | null>(null);
   const [newCaseName, setNewCaseName] = useState("");
+  const [filterText, setFilterText] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const supabase = createClient();
 
@@ -41,10 +43,22 @@ export default function LobbyDashboard({ user }: { user: any }) {
         .select("*")
         .order("created_at", { ascending: false });
       setCases(data || []);
+
+      const { count } = await supabase
+        .from("shared_intelligence_vault")
+        .select("*", { count: "exact", head: true });
+      setVaultCount(count ?? 0);
+
       setIsLoading(false);
     }
     loadCases();
   }, []);
+
+  const visibleCases = filterText.trim()
+    ? cases.filter((item) =>
+        String(item.name || "").toLowerCase().includes(filterText.trim().toLowerCase())
+      )
+    : cases;
 
   async function createCase() {
     if (!newCaseName) return;
@@ -98,17 +112,17 @@ export default function LobbyDashboard({ user }: { user: any }) {
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="flex justify-between items-center text-sm border-b border-zinc-100 pb-2">
-                <span className="text-zinc-500 font-medium">Active Production Cases</span>
+                <span className="text-zinc-500 font-medium">Active Cases</span>
                 <span className="font-mono font-bold text-zinc-900">{cases.length}</span>
               </div>
               <div className="flex justify-between items-center text-sm">
-                <span className="text-zinc-500 font-medium">Yokoten Truth Facts</span>
-                <span className="font-mono font-bold text-green-600">Calculated...</span>
+                <span className="text-zinc-500 font-medium">Shared Findings</span>
+                <span className="font-mono font-bold text-green-600">{vaultCount ?? "..."}</span>
               </div>
             </CardContent>
           </Card>
 
-          <h3 className="text-sm font-bold uppercase tracking-widest text-zinc-500 mt-8 mb-4">Production Nodes</h3>
+          <h3 className="text-sm font-bold uppercase tracking-widest text-zinc-500 mt-8 mb-4">Apps</h3>
           <div className="space-y-3">
             {FOUNDRY_TOOLS.map((tool) => (
               <a 
@@ -143,6 +157,8 @@ export default function LobbyDashboard({ user }: { user: any }) {
               <input 
                 type="text" 
                 placeholder="Filter Cases..." 
+                value={filterText}
+                onChange={(e) => setFilterText(e.target.value)}
                 className="pl-8 pr-4 py-1.5 rounded-full bg-zinc-100 border-none text-[10px] font-bold uppercase tracking-widest focus:ring-2 focus:ring-primary/20 w-48"
               />
             </div>
@@ -153,12 +169,12 @@ export default function LobbyDashboard({ user }: { user: any }) {
               <div className="h-64 flex items-center justify-center animate-pulse bg-zinc-50 rounded-xl border border-zinc-100">
                 <p className="text-xs font-bold uppercase tracking-[0.3em] text-zinc-300 italic">Synchronizing Factory...</p>
               </div>
-            ) : cases.length === 0 ? (
+            ) : visibleCases.length === 0 ? (
               <div className="flex flex-col items-center justify-center h-64 border-2 border-dashed rounded-xl text-muted-foreground bg-muted/5">
                 <p className="text-xs font-bold uppercase tracking-widest">No active case loads detected.</p>
               </div>
             ) : (
-              cases.map((item) => (
+              visibleCases.map((item) => (
                 <Card key={item.id} className="hover:border-primary/40 transition-all group overflow-hidden bg-white">
                   <Link href={`/case/${item.id}`} className="block">
                     <div className="p-6">

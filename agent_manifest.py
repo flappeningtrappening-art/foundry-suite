@@ -3,10 +3,9 @@ import sys
 import asyncio
 from dotenv import load_dotenv
 
-# 1. PATH SETUP: Ensure we can import from the analytic service
-# We are in foundry-suite/
-# Service is in foundry-suite/solution-factory/services/analytic-service
-SERVICE_ROOT = os.path.join(os.getcwd(), "solution-factory", "services", "analytic-service")
+# 1. PATH SETUP: Ensure we can import from the analytic service, regardless of cwd
+ROOT_DIR = os.path.dirname(os.path.abspath(__file__))
+SERVICE_ROOT = os.path.join(ROOT_DIR, "solution-factory", "services", "analytic-service")
 sys.path.append(SERVICE_ROOT)
 
 # 2. ENVIRONMENT: Load the specific service env
@@ -14,12 +13,12 @@ load_dotenv(os.path.join(SERVICE_ROOT, ".env"))
 
 # Import the core brain
 try:
-    from src.services.agents.forensic_chain import run_forensic_chain
+    from src.services.agents.analysis_chain import run_analysis_chain
 except ImportError as e:
-    print(f"CRITICAL ERROR: Could not import Forensic Chain. Check paths. {e}")
+    print(f"CRITICAL ERROR: Could not import analysis chain. Check paths. {e}")
     sys.exit(1)
 
-class ForensicResearchAgent:
+class ResearchAgent:
     """
     The General Manager's primary research tool.
     Connects the CLI to the Spectre Intel Engine.
@@ -39,7 +38,7 @@ class ForensicResearchAgent:
         print(f"🤖 AGENT [{self.agent_id}] ACCEPTED MISSION: {objective}")
         
         try:
-            result = asyncio.run(run_forensic_chain(
+            result = asyncio.run(run_analysis_chain(
                 query=objective,
                 case_id=self.case_id,
                 user_id=self.user_id,
@@ -61,10 +60,10 @@ class ForensicResearchAgent:
 if __name__ == "__main__":
     # 1. Check for command line mission
     if len(sys.argv) > 1:
-        mission = sys.argv[1]
+        mission = " ".join(sys.argv[1:])
     else:
         # Fallback Test Mission
-        mission = "Analyze the current competitive landscape for 'AI Forensic Real Estate Tools' and identify key differentiators for 'Spectre Intel'."
+        mission = "Analyze the current competitive landscape for 'AI real estate document analysis tools' and identify key differentiators for 'Spectre Intel'."
     
-    agent = ForensicResearchAgent()
+    agent = ResearchAgent()
     agent.execute_mission(mission)

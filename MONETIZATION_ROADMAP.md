@@ -21,7 +21,7 @@ This is the definitive Rand McNally map for the **The Foundry Suite**. We are mo
 ## 🚀 Phase 2: The Lead-Off (First 100 Clients)
 *Goal: Tactical strikes on specific niches.*
 
-### Tool 1: The Twitter Factory (Target: "Ghostwriters" & Founders)
+### Tool 1: The Twitter Factory (Target: writers and founders)
 - **Strategy:** Search X for people complaining about "writer's block" or "content burnout."
 - **Execution:** Generate a 5-tweet thread for them using their own recent tweets as the Voice Lab samples. Reply to them with the result. 
 - **Closing:** "I ran your last 5 tweets through my Foundry Voice Lab. This took 4 seconds. Want the rest?"

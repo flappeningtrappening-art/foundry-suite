@@ -21,8 +21,6 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 
-export const dynamic = "force-dynamic";
-
 const FOUNDRY_TOOLS = [
   { id: "intel", name: "SPECTRE INTEL", icon: Activity, url: "http://localhost:3000", color: "bg-blue-500" },
   { id: "x", name: "FOUNDRY X", icon: Twitter, url: "http://localhost:3001", color: "bg-sky-400" },
@@ -121,11 +119,17 @@ export default function HubCaseRoom(props: { params: Promise<{ id: string }> }) 
       if (dbError) throw dbError;
       setDocuments(prev => [...prev, docRecord]);
 
-      await fetch("/api/digest", {
+      const digestRes = await fetch("/api/digest", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ documentId: docRecord.id })
       });
+      if (!digestRes.ok) {
+        setDocuments(prev => prev.map(d =>
+          d.id === docRecord.id ? { ...d, metadata: { ...(d.metadata || {}), status: "error" } } : d
+        ));
+        alert(`Document uploaded but indexing failed for ${file.name}.`);
+      }
 
     } catch (err) {
       console.error("Hub Upload Error:", err);
@@ -193,22 +197,22 @@ export default function HubCaseRoom(props: { params: Promise<{ id: string }> }) 
           </Card>
         </div>
 
-        {/* Right: Agent Deployment & Forensic Console */}
+        {/* Right: Agent Deployment & Analysis Console */}
         <div className="md:col-span-2 space-y-6">
           <Card className="border-primary/20 bg-zinc-900 text-zinc-100 shadow-2xl overflow-hidden">
             <CardHeader className="bg-primary/10 border-b border-primary/20">
               <CardTitle className="text-xl font-bold italic flex items-center gap-3">
                 <Activity className="w-6 h-6 text-primary" />
-                FORENSIC INTELLIGENCE CONSOLE
+ANALYSIS CONSOLE
               </CardTitle>
               <CardDescription className="text-zinc-400 font-bold uppercase text-[10px] tracking-widest">
-                Direct Neural Link to Anatruth Engine
+Query the Analysis Engine
               </CardDescription>
             </CardHeader>
             <CardContent className="p-6 space-y-4">
               <textarea
                 className="w-full h-32 bg-zinc-950 border-zinc-800 rounded-md p-4 text-sm font-mono italic text-zinc-100 placeholder:text-zinc-700 focus:ring-1 focus:ring-primary outline-none"
-                placeholder="Enter forensic query... (e.g. 'Identify all financial anomalies in the Q4 section')"
+                placeholder="Enter a question... (e.g. 'Identify all financial anomalies in the Q4 section')"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
               />
@@ -218,12 +222,12 @@ export default function HubCaseRoom(props: { params: Promise<{ id: string }> }) 
                 className="w-full bg-primary hover:bg-primary/90 text-primary-foreground font-bold italic uppercase tracking-widest"
               >
                 {isAnalyzing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Search className="mr-2 h-4 w-4" />}
-                {isAnalyzing ? "Executing Forensic Chain..." : "Execute Analysis"}
+                {isAnalyzing ? "Running analysis..." : "Execute Analysis"}
               </Button>
 
               {analysisResult && (
                 <div className="mt-6 p-6 bg-zinc-950 border border-zinc-800 rounded-lg animate-in fade-in slide-in-from-bottom-4 duration-500">
-                  <h4 className="text-[10px] font-bold uppercase text-primary mb-4 tracking-[0.3em]">Forensic Report Output</h4>
+                  <h4 className="text-[10px] font-bold uppercase text-primary mb-4 tracking-[0.3em]">Analysis Report Output</h4>
                   <div className="text-sm leading-relaxed text-zinc-300 font-serif whitespace-pre-wrap">
                     {analysisResult}
                   </div>
@@ -251,7 +255,7 @@ export default function HubCaseRoom(props: { params: Promise<{ id: string }> }) 
                   </CardHeader>
                   <CardContent>
                     <p className="text-[10px] text-zinc-500 font-bold uppercase tracking-widest leading-relaxed">
-                      Deploy specialized forensic {tool.name.toLowerCase()} agents to this case load. 
+                      Deploy the {tool.name.toLowerCase()} agent to this case. 
                     </p>
                   </CardContent>
                   <CardFooter className="pt-0 flex justify-between items-center text-primary group-hover:underline">

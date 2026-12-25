@@ -7,11 +7,20 @@ export async function POST(request: Request) {
 
   if (!user) return new NextResponse("Unauthorized", { status: 401 });
 
-  // Delete all documents that are stuck in "indexing"
-  const { error } = await supabase
+  const body = await request.json().catch(() => ({} as any));
+
+  // Delete only the signed-in user's documents that are stuck in "indexing".
+  let query = supabase
     .from("case_documents")
     .delete()
+    .eq("user_id", user.id)
     .eq("metadata->>status", "indexing");
+
+  if (body?.caseId) {
+    query = query.eq("case_id", body.caseId);
+  }
+
+  const { error } = await query;
 
   if (error) {
     return new NextResponse(JSON.stringify({ error: error.message }), { status: 500 });

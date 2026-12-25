@@ -69,7 +69,7 @@ export async function POST(request: Request) {
   try {
     // DELEGATE TO GENKIT MICROSERVICE
     // The Genkit Flow 'realEstateFlow' now handles the prompt construction 
-    // and calls the Python Forensic Engine via a Tool.
+    // and calls the Python analysis service via a tool.
     const result = await runFlow<any, any>('realEstateFlow', {
       address,
       beds,

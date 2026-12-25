@@ -5,20 +5,24 @@ import httpx
 from supabase import create_client, Client
 from dotenv import load_dotenv
 
-# Load config from analytic-service
-load_dotenv("solution-factory/services/analytic-service/.env")
+# Load config from analytic-service (path is relative to this script)
+ROOT_DIR = os.path.dirname(os.path.abspath(__file__))
+load_dotenv(os.path.join(ROOT_DIR, "solution-factory", "services", "analytic-service", ".env"))
 
 SUPABASE_URL = os.getenv("SUPABASE_URL")
 SUPABASE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY")
-ANALYTIC_SERVICE_URL = "http://127.0.0.1:8000/api/v1"
+ANALYTIC_SERVICE_URL = os.getenv("ANALYTIC_SERVICE_URL", "http://127.0.0.1:8000/api/v1")
+
+if not SUPABASE_URL or not SUPABASE_KEY:
+    raise SystemExit("Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY in analytic-service/.env")
 
 supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
 
 async def run_full_audit():
-    print("🚀 STARTING MASS FORENSIC AUDIT (80 PROPERTIES)", flush=True)
+    print("🚀 STARTING MASS PROPERTY AUDIT (80 PROPERTIES)", flush=True)
     print("CASE_ID: 967397ab-0de9-4ee9-ace1-ce5767238b99", flush=True)
     print("LEAD ANALYST: GLM-4.6V Flash", flush=True)
-    print("JUDGE: Gemini 2.0 Flash", flush=True)
+    print("JUDGE: GLM-4.6V Flash", flush=True)
     print("-" * 50, flush=True)
 
     # 1. Get all unique properties (documents) in this case
@@ -26,7 +30,7 @@ async def run_full_audit():
     user_id = "20832948-cd0b-4b60-92eb-87b72f72a936"
     
     docs_result = supabase.table("case_documents").select("id, file_name").eq("case_id", case_id).execute()
-    docs = docs_result.data
+    docs = docs_result.data or []
     
     if not docs:
         print("❌ No documents found in database.")
@@ -42,7 +46,7 @@ async def run_full_audit():
                 file_name = doc['file_name']
                 print(f"[{i+1}/{len(docs)}] Analyzing: {file_name}...", flush=True)
                 
-                query = f"Provide a forensic summary for the property in {file_name}. Identify pricing, acreage, zoning, and any potential legal or structural risks mentioned."
+                query = f"Provide a summary for the property in {file_name}. Identify pricing, acreage, zoning, and any potential legal or structural risks mentioned."
                 
                 try:
                     response = await client.post(f"{ANALYTIC_SERVICE_URL}/analyze/", json={
@@ -67,7 +71,7 @@ async def run_full_audit():
     print("⚖️ GENERATING MASTER SYNTHESIS REPORT...")
     print("="*50)
     
-    synthesis_query = "Synthesize a Master Forensic Report for all 80 properties analyzed. Group properties by location (Alamogordo, Tularosa, Cloudcroft). Highlight top 3 high-value opportunities and any critical discrepancies found across the entire portfolio."
+    synthesis_query = "Write a master report for all 80 properties analyzed. Group properties by location (Alamogordo, Tularosa, Cloudcroft). Highlight the top 3 high-value opportunities and any critical discrepancies found across the whole portfolio."
     
     try:
         async with httpx.AsyncClient(timeout=300.0) as client:
@@ -81,11 +85,12 @@ async def run_full_audit():
                 master_report = final_resp.json()['report']
                 
                 # Save results
-                with open("MASTER_FORENSIC_REPORT.md", "w") as f:
-                    f.write("# MASTER FORENSIC PORTFOLIO REPORT\n\n")
+                report_path = os.path.join(ROOT_DIR, "MASTER_PORTFOLIO_REPORT.md")
+                with open(report_path, "w") as f:
+                    f.write("# MASTER PORTFOLIO REPORT\n\n")
                     f.write(master_report)
                 
-                print("\n✅ MASTER REPORT GENERATED: MASTER_FORENSIC_REPORT.md")
+                print("\n✅ MASTER REPORT GENERATED: MASTER_PORTFOLIO_REPORT.md")
                 print("\nSUMMARY PREVIEW:\n")
                 print(master_report[:1000] + "...")
             else:

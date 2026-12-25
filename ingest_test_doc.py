@@ -2,22 +2,25 @@ import os
 import json
 import uuid
 import asyncio
+import httpx
 import fitz  # PyMuPDF
 import pandas as pd
 from supabase import create_client, Client
 from dotenv import load_dotenv
 
-# Load config from analytic-service/.env
-load_dotenv("foundry-suite/solution-factory/services/analytic-service/.env")
+# Load config from analytic-service/.env (path is relative to this script)
+ROOT_DIR = os.path.dirname(os.path.abspath(__file__))
+load_dotenv(os.path.join(ROOT_DIR, "solution-factory", "services", "analytic-service", ".env"))
 
 SUPABASE_URL = os.getenv("SUPABASE_URL")
 SUPABASE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY")
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+ZHIPUAI_API_KEY = os.getenv("ZHIPUAI_API_KEY")
+ZHIPUAI_API_BASE = os.getenv("ZHIPUAI_API_BASE", "https://open.bigmodel.cn/api/paas/v4/")
+
+if not SUPABASE_URL or not SUPABASE_KEY or not ZHIPUAI_API_KEY:
+    raise SystemExit("Missing SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, or ZHIPUAI_API_KEY in analytic-service/.env")
 
 supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
-
-# Use litellm for embedding (same as analytic-service)
-import litellm
 
 # Configure Pandas for string serialization
 pd.set_option('display.max_rows', None)
@@ -42,7 +45,7 @@ def _extract_content_from_pdf(file_path):
         # 1. Basic Text Extraction
         section_content = f"[Page: {page_num + 1}] {page_text}\n"
 
-        # 2. Forensic Table Extraction
+        # 2. Table Extraction
         # Using text strategy for borderless/layout-based tables common in audits
         tabs = page.find_tables(
             vertical_strategy="text", 
@@ -103,12 +106,14 @@ async def ingest_test_doc(file_path, case_id, user_id):
             continue
 
         try:
-            embedding_response = litellm.embedding(
-                model="gemini/text-embedding-004",
-                input=content_text,
-                api_key=GEMINI_API_KEY
+            embedding_response = httpx.post(
+                f"{ZHIPUAI_API_BASE.rstrip('/')}/embeddings",
+                headers={"Authorization": f"Bearer {ZHIPUAI_API_KEY}"},
+                json={"model": "embedding-3", "input": content_text, "dimensions": 1024},
+                timeout=60.0,
             )
-            embedding = embedding_response.data[0]['embedding']
+            embedding_response.raise_for_status()
+            embedding = embedding_response.json()["data"][0]["embedding"]
             
             supabase.table("document_sections").insert({
                 "document_id": doc_id,
@@ -134,7 +139,7 @@ if __name__ == "__main__":
     CASE_ID = "967397ab-0de9-4ee9-ace1-ce5767238b99" 
     
     # Path to the directory containing listing PDFs
-    assets_dir = "foundry-suite/test_assets"
+    assets_dir = os.path.join(ROOT_DIR, "test_assets")
     pdf_files = glob.glob(os.path.join(assets_dir, "*.pdf"))
     
     print(f"🚀 Found {len(pdf_files)} listings to process.")

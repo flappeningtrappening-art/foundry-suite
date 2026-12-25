@@ -17,10 +17,10 @@ async def run_5why_chain(
     finding_result = supabase.table("shared_intelligence_vault") \
         .select("*") \
         .eq("id", finding_id) \
-        .single() \
+        .maybe_single() \
         .execute()
     
-    finding = finding_result.data
+    finding = finding_result.data if finding_result else None
     if not finding:
         return AnalysisResponse(
             report="Finding not found in the vault.",
@@ -39,13 +39,13 @@ async def run_5why_chain(
     context_text = "\n".join([f"CONTENT: {s['content']}" for s in sections_result.data or []])
 
     # 3. The 5-Why Iterative Loop
-    def get_model_kwargs(model_name: str):
-        kwargs = {"num_retries": 3}
-        if "glm" in model_name.lower():
-            kwargs["api_base"] = settings.ZHIPUAI_API_BASE
-            kwargs["api_key"] = settings.ZHIPUAI_API_KEY
-            kwargs["custom_llm_provider"] = "openai"
-        return kwargs
+    def get_model_kwargs():
+        return {
+            "num_retries": 3,
+            "api_base": settings.ZHIPUAI_API_BASE.rstrip("/"),
+            "api_key": settings.ZHIPUAI_API_KEY,
+            "custom_llm_provider": "openai",
+        }
 
     current_subject = finding['content']
     reasoning_steps = []
@@ -53,7 +53,7 @@ async def run_5why_chain(
     for i in range(1, 6):
         print(f"Executing Why Step {i} using {settings.PROSECUTOR_MODEL}...")
         why_prompt = f"""
-        ROLE: Forensic Root Cause Analyst (Prosecutor Role)
+        ROLE: Root Cause Analyst
         CONTEXT: {context_text}
         CURRENT SUBJECT: {current_subject}
         PREVIOUS STEPS: {json.dumps(reasoning_steps)}
@@ -67,7 +67,7 @@ async def run_5why_chain(
             model=settings.PROSECUTOR_MODEL, 
             messages=[{"role": "system", "content": why_prompt}],
             temperature=0.1,
-            **get_model_kwargs(settings.PROSECUTOR_MODEL)
+            **get_model_kwargs()
         )
         answer = response.choices[0].message.content
         reasoning_steps.append({f"Why {i}": answer})
@@ -81,7 +81,7 @@ async def run_5why_chain(
     5-WHY TRACE: {json.dumps(reasoning_steps)}
     TASK: Write a final Root Cause Analysis (RCA) report.
     - Categorize as: "DATA ENTRY ERROR", "GENUINE CONTRADICTION", or "SYSTEMIC ANOMALY".
-    - Provide a "Corrective Action" (Kaizen) to prevent recurrence.
+    - Provide a "Corrective Action" to prevent recurrence.
     - Cite source evidence using: [Source: "filename.pdf", Page: X].
     """
     
@@ -89,16 +89,17 @@ async def run_5why_chain(
         model=settings.JUDGE_MODEL, 
         messages=[{"role": "system", "content": final_prompt}],
         temperature=0.2,
-        **get_model_kwargs(settings.JUDGE_MODEL)
+        **get_model_kwargs()
     )
     report_text = final_response.choices[0].message.content
     print(f"RCA Complete using {settings.JUDGE_MODEL}.")
 
     # 5. Update the finding in the vault with the RCA results
     try:
+        existing_tags = finding.get("tags") or []
         supabase.table("shared_intelligence_vault").update({
             "is_verified": True,
-            "tags": finding.get("tags", []) + ["RCA_COMPLETE"],
+            "tags": existing_tags + ["RCA_COMPLETE"],
             "content": f"{finding['content']}\n\nROOT CAUSE VERDICT: {report_text[:500]}..."
         }).eq("id", finding_id).execute()
     except Exception as e:

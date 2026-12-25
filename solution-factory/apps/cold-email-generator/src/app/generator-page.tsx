@@ -14,7 +14,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Mic, Upload, FileText, Play, CheckCircle2, Loader2, List, Trash2, Search, Download, ShieldCheck } from "lucide-react";
+import { Mic, Upload, FileText, Play, CheckCircle2, Loader2, List, Trash2, Download, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import Papa from "papaparse";
 import ReactMarkdown from "react-markdown";
@@ -51,7 +51,7 @@ export function GeneratorPage({ user }: { user: any }) {
   const [styles, setStyles] = useState<any[]>([]);
   const [selectedStyleId, setSelectedStyleId] = useState<string>("");
 
-  // Forensic State
+  // Document State
   const [documents, setDocuments] = useState<any[]>([]);
   const [isUploading, setIsUploading] = useState(false);
 
@@ -65,6 +65,7 @@ export function GeneratorPage({ user }: { user: any }) {
   });
   const [bulkResults, setBulkResults] = useState<{ recipient: string; emailText: string; status: "pending" | "processing" | "completed" | "error" }[]>([]);
   const [currentBulkIndex, setCurrentBulkIndex] = useState(-1);
+  const [bulkError, setBulkError] = useState<string | null>(null);
 
   const supabase = createClient();
   const reportRef = useRef<HTMLDivElement>(null);
@@ -106,7 +107,7 @@ export function GeneratorPage({ user }: { user: any }) {
       if (data.url) {
         window.location.href = data.url;
       } else {
-        throw new Error("Failed to create checkout session");
+        throw new Error(data.error || "Failed to create checkout session");
       }
     } catch (err: any) {
       setError(err.message);
@@ -204,6 +205,105 @@ export function GeneratorPage({ user }: { user: any }) {
     await loadDocuments();
   };
 
+  const handleCsvUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    Papa.parse(file, {
+      header: true,
+      skipEmptyLines: true,
+      complete: (results) => {
+        const headers = results.meta.fields || [];
+        setCsvHeaders(headers);
+        setCsvData(results.data as any[]);
+        setBulkResults([]);
+        setBulkError(null);
+
+        const findHeader = (candidates: string[]) =>
+          headers.find((h) => candidates.some((c) => h.toLowerCase().includes(c))) || "";
+
+        setMappings({
+          recipient: findHeader(["recipient", "name", "email", "lead"]),
+          company: findHeader(["company", "organization", "org"]),
+          valueProp: findHeader(["value", "note", "context", "pain"]),
+        });
+        e.target.value = "";
+      },
+    });
+  };
+
+  const downloadBulkResults = () => {
+    const csv = Papa.unparse(bulkResults.map(r => ({
+      Recipient: r.recipient,
+      Generated_Email: r.emailText,
+      Status: r.status,
+    })));
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const link = document.body.appendChild(document.createElement("a"));
+    link.href = URL.createObjectURL(blob);
+    link.download = `bulk_emails_${new Date().getTime()}.csv`;
+    link.click();
+    link.remove();
+  };
+
+  const startBulkGeneration = async () => {
+    if (!mappings.recipient || csvData.length === 0) return;
+
+    setIsLoading(true);
+    setBulkError(null);
+    setIsQuotaExceeded(false);
+
+    const rows = csvData.filter((row) => String(row[mappings.recipient] || "").trim());
+    const initialResults = rows.map((row) => ({
+      recipient: mappings.company && row[mappings.company]
+        ? `${row[mappings.recipient]} (${row[mappings.company]})`
+        : String(row[mappings.recipient]).trim(),
+      emailText: "",
+      status: "pending" as const,
+    }));
+
+    setBulkResults(initialResults);
+
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      setCurrentBulkIndex(i);
+      setBulkResults(prev => prev.map((res, idx) => i === idx ? { ...res, status: "processing" } : res));
+
+      try {
+        const response = await fetch("/api/generate-email", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            recipientInfo: initialResults[i].recipient,
+            myProduct: formData.myProduct,
+            valueProp: (mappings.valueProp && row[mappings.valueProp]) || formData.valueProp,
+            cta: formData.cta,
+            tone: formData.tone,
+            styleId: selectedStyleId,
+            documentIds: documents.map(d => d.id),
+          }),
+        });
+
+        const data = await response.json();
+        if (!response.ok) {
+          if (data.isQuotaExceeded) {
+            setIsQuotaExceeded(true);
+            setBulkError("Free limit reached. Upgrade to Pro to finish the batch.");
+            setIsLoading(false);
+            setCurrentBulkIndex(-1);
+            return;
+          }
+          throw new Error(data.error || "Generation failed");
+        }
+
+        setBulkResults(prev => prev.map((res, idx) => i === idx ? { ...res, emailText: data.email, status: "completed" } : res));
+      } catch (err: any) {
+        setBulkResults(prev => prev.map((res, idx) => i === idx ? { ...res, status: "error" } : res));
+      }
+    }
+    setIsLoading(false);
+    setCurrentBulkIndex(-1);
+  };
+
   const renderContentWithCitations = (content: any): React.ReactNode => {
     if (typeof content === 'string') {
       const parts = content.split(/(\[Source: "[^"]+", Page: \d+\])/g);
@@ -267,10 +367,24 @@ export function GeneratorPage({ user }: { user: any }) {
       <div className="flex items-center justify-between w-full mb-8">
         <div>
           <h1 className="text-4xl font-bold italic tracking-tighter">FOUNDRY OUTREACH</h1>
-          <p className="text-muted-foreground uppercase text-xs tracking-widest font-semibold">Cold Email Ghostwriter</p>
+          <p className="text-muted-foreground uppercase text-xs tracking-widest font-semibold">Cold Email Writer</p>
         </div>
         <Button variant="ghost" asChild><Link href="/voice-lab"><Mic className="mr-2 h-4 w-4" /> Voice Lab</Link></Button>
       </div>
+
+      {isQuotaExceeded && (
+        <Card className="mb-8 border-primary bg-primary/5 w-full">
+          <CardHeader>
+            <CardTitle>Free Limit Reached</CardTitle>
+            <CardDescription>
+              You have used all 3 free emails for today. Wait 24 hours or upgrade for unlimited emails and Bulk Mode.
+            </CardDescription>
+          </CardHeader>
+          <CardFooter>
+            <Button onClick={handleUpgrade} className="w-full">Upgrade to Pro for $29/mo</Button>
+          </CardFooter>
+        </Card>
+      )}
 
       <div className="w-full space-y-8">
         <div className="flex bg-muted p-1 rounded-lg w-fit mx-auto">
@@ -323,18 +437,18 @@ export function GeneratorPage({ user }: { user: any }) {
               <Card>
                 <CardHeader>
                   <CardTitle className="text-lg flex items-center justify-between">
-                    Forensic Context
+                    Reference Documents
                     <label className="cursor-pointer hover:text-primary transition-colors">
                       <Upload className="h-5 w-5" />
-                      <input type="file" className="hidden" onChange={handleFileUpload} disabled={isUploading} />
+                      <input type="file" accept=".pdf,.txt" className="hidden" onChange={handleFileUpload} disabled={isUploading} />
                     </label>
                   </CardTitle>
-                  <CardDescription>Upload Annual Reports or Case Studies to ground your outreach in truth.</CardDescription>
+                  <CardDescription>Upload annual reports or case studies to add facts to your email.</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-2">
                   {isUploading && <div className="p-3 text-xs animate-pulse bg-primary/5 rounded-md"><Loader2 className="inline mr-2 h-3 w-3 animate-spin" /> Uploading...</div>}
                   {documents.length === 0 && !isUploading ? (
-                    <div className="text-center py-8 text-muted-foreground text-xs border-2 border-dashed rounded-md">No forensic docs found.</div>
+                    <div className="text-center py-8 text-muted-foreground text-xs border-2 border-dashed rounded-md">No documents yet.</div>
                   ) : (
                     documents.map((doc) => (
                       <div key={doc.id} className="flex items-center gap-2 p-2 rounded-md bg-muted/50 text-[10px] border group">
@@ -354,7 +468,7 @@ export function GeneratorPage({ user }: { user: any }) {
                 <CardHeader className="border-b bg-muted/20 flex flex-row items-center justify-between">
                   <div>
                     <CardTitle className="text-xl">Outreach Intelligence</CardTitle>
-                    <CardDescription>Verified, personalized, and forensically-grounded.</CardDescription>
+                    <CardDescription>Personal, and checked against your documents.</CardDescription>
                   </div>
                   {generatedEmail && (
                     <Button variant="outline" size="sm" onClick={() => handlePrint()}>
@@ -363,11 +477,16 @@ export function GeneratorPage({ user }: { user: any }) {
                   )}
                 </CardHeader>
                 <CardContent className="flex-1 p-6 flex flex-col overflow-visible">
+                  {error && (
+                    <div className="mb-6">
+                      <Alert title="Generation Failed" message={error} />
+                    </div>
+                  )}
                   {!generatedEmail && !isLoading ? (
                     <div className="flex-1 flex flex-col items-center justify-center text-center p-12 opacity-50">
                       <ShieldCheck className="h-16 w-16 mb-4 text-muted-foreground" />
                       <p className="text-muted-foreground max-w-sm italic text-sm">
-                        Upload target company reports and hit "Generate Email" to create a forensically-verified outreach draft.
+                        Upload target company reports and hit "Generate Email" to create an outreach draft checked against your documents.
                       </p>
                     </div>
                   ) : (
@@ -396,10 +515,32 @@ export function GeneratorPage({ user }: { user: any }) {
           </div>
         ) : (
           <div className="w-full grid grid-cols-1 lg:grid-cols-3 gap-8">
-            {/* Bulk Mode logic... same as before but can be upgraded too */}
             <Card className="h-fit">
-              <CardHeader><CardTitle>Bulk Setup</CardTitle></CardHeader>
+              <CardHeader>
+                <CardTitle>Bulk Setup</CardTitle>
+                <CardDescription>Upload a prospect CSV and map the columns.</CardDescription>
+              </CardHeader>
               <CardContent className="space-y-6">
+                <div className="space-y-4 rounded-lg border p-4 bg-muted/20">
+                  <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Campaign Defaults</p>
+                  <div className="flex flex-col space-y-1.5">
+                    <Label htmlFor="bulk-myProduct">Your Product</Label>
+                    <Input id="bulk-myProduct" placeholder="AI Chatbots" value={formData.myProduct} onChange={handleInputChange} />
+                  </div>
+                  <div className="flex flex-col space-y-1.5">
+                    <Label htmlFor="bulk-cta">Action (CTA)</Label>
+                    <Input id="bulk-cta" placeholder="15-min call" value={formData.cta} onChange={handleInputChange} />
+                  </div>
+                  <div className="flex flex-col space-y-1.5">
+                    <Label htmlFor="bulk-valueProp">Default Value Proposition</Label>
+                    <Textarea id="bulk-valueProp" placeholder="We save time..." value={formData.valueProp} onChange={handleInputChange} />
+                  </div>
+                  <div className="flex flex-col space-y-1.5">
+                    <Label htmlFor="bulk-tone">Tone</Label>
+                    <Input id="bulk-tone" placeholder="Professional & Direct" value={formData.tone} onChange={handleInputChange} />
+                  </div>
+                </div>
+
                 <div className="space-y-2">
                   <Label>1. Upload CSV</Label>
                   <label className="flex flex-col items-center justify-center w-full h-32 border-2 border-dashed rounded-lg cursor-pointer bg-muted/5 hover:bg-muted/10 transition-colors">
@@ -407,12 +548,108 @@ export function GeneratorPage({ user }: { user: any }) {
                       <Upload className="w-8 h-8 mb-3 text-muted-foreground" />
                       <p className="text-sm text-muted-foreground">Click to upload CSV</p>
                     </div>
-                    <input type="file" className="hidden" accept=".csv" onChange={handleFileUpload} />
+                    <input type="file" className="hidden" accept=".csv" onChange={handleCsvUpload} />
                   </label>
+                  {csvData.length > 0 && (
+                    <p className="text-xs text-muted-foreground">{csvData.length} rows loaded.</p>
+                  )}
                 </div>
-                {/* ... Rest of bulk UI ... */}
+
+                {csvHeaders.length > 0 && (
+                  <>
+                    <div className="space-y-2">
+                      <Label>2. Map &apos;Recipient&apos; Column</Label>
+                      <select
+                        className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm"
+                        value={mappings.recipient}
+                        onChange={(e) => setMappings({ ...mappings, recipient: e.target.value })}
+                      >
+                        <option value="">Select column...</option>
+                        {csvHeaders.map(h => <option key={h} value={h}>{h}</option>)}
+                      </select>
+                    </div>
+                    <div className="space-y-2">
+                      <Label>3. Map &apos;Company&apos; Column (optional)</Label>
+                      <select
+                        className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm"
+                        value={mappings.company}
+                        onChange={(e) => setMappings({ ...mappings, company: e.target.value })}
+                      >
+                        <option value="">None</option>
+                        {csvHeaders.map(h => <option key={h} value={h}>{h}</option>)}
+                      </select>
+                    </div>
+                    <div className="space-y-2">
+                      <Label>4. Map &apos;Value Prop&apos; Column (optional)</Label>
+                      <select
+                        className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm"
+                        value={mappings.valueProp}
+                        onChange={(e) => setMappings({ ...mappings, valueProp: e.target.value })}
+                      >
+                        <option value="">Use default value prop above</option>
+                        {csvHeaders.map(h => <option key={h} value={h}>{h}</option>)}
+                      </select>
+                    </div>
+                    <div className="space-y-2">
+                      <Label>5. Writing Voice</Label>
+                      <select
+                        className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm"
+                        value={selectedStyleId}
+                        onChange={(e) => setSelectedStyleId(e.target.value)}
+                      >
+                        <option value="">Default AI Voice</option>
+                        {styles.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                      </select>
+                    </div>
+                    <div className="space-y-4">
+                      <Button className="w-full" onClick={startBulkGeneration} disabled={isLoading || isQuotaExceeded || !mappings.recipient}>
+                        {isLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Play className="mr-2 h-4 w-4" />}
+                        {isLoading ? "Processing..." : "Start Bulk Generation"}
+                      </Button>
+                      {bulkResults.some(r => r.status === "completed") && (
+                        <Button variant="outline" className="w-full" onClick={downloadBulkResults}>
+                          <FileText className="mr-2 h-4 w-4" /> Download Results (.csv)
+                        </Button>
+                      )}
+                    </div>
+                  </>
+                )}
+                {bulkError && <Alert title="Bulk Mode" message={bulkError} />}
               </CardContent>
             </Card>
+
+            <div className="lg:col-span-2 space-y-4">
+              <div className="flex items-center justify-between">
+                <h3 className="font-semibold text-xl flex items-center"><List className="mr-2 h-5 w-5" /> Generation Queue ({bulkResults.length})</h3>
+                {isLoading && <span className="text-sm text-muted-foreground flex items-center"><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Processing row {currentBulkIndex + 1}...</span>}
+              </div>
+              <div className="space-y-4 max-h-[800px] overflow-y-auto pr-2">
+                {bulkResults.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center h-64 border-2 border-dashed rounded-xl text-muted-foreground bg-muted/5">
+                    <FileText className="h-12 w-12 mb-4 opacity-20" />
+                    <p>Upload a CSV to see the queue here.</p>
+                  </div>
+                ) : (
+                  bulkResults.map((res, i) => (
+                    <Card key={i} className={i === currentBulkIndex ? "border-primary shadow-md" : ""}>
+                      <CardHeader className="py-4">
+                        <div className="flex items-center justify-between">
+                          <CardTitle className="text-base truncate max-w-[80%]">{res.recipient}</CardTitle>
+                          {res.status === "completed" && <CheckCircle2 className="text-green-500 h-5 w-5" />}
+                          {res.status === "processing" && <Loader2 className="text-primary h-5 w-5 animate-spin" />}
+                          {res.status === "error" && <span className="text-destructive text-xs">Error</span>}
+                        </div>
+                      </CardHeader>
+                      {res.emailText && (
+                        <CardContent className="pb-4 pt-0">
+                          <Textarea readOnly className="h-32 text-xs bg-muted/30" value={res.emailText} />
+                        </CardContent>
+                      )}
+                    </Card>
+                  ))
+                )}
+              </div>
+            </div>
           </div>
         )}
       </div>

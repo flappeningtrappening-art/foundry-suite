@@ -57,8 +57,12 @@ export default function CaseRoom(props: { params: Promise<{ id: string }> }) {
   };
 
   const clearStuckUploads = async () => {
-    if (!confirm("Remove all files stuck in 'processing'?")) return;
-    await fetch("/api/reset-status", { method: "POST" });
+    if (!confirm("Remove all files stuck in 'indexing'?")) return;
+    await fetch("/api/reset-status", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ caseId: params.id })
+    });
     await loadDocuments();
   };
 
@@ -92,7 +96,7 @@ export default function CaseRoom(props: { params: Promise<{ id: string }> }) {
       setAnalysisCitations(data.sources || []);
     } catch (err) {
       console.error(err);
-      alert("Analysis failed. Ensure the Anatruth Engine is active.");
+      alert("Analysis failed. Check that the analysis service is running.");
     } finally {
       setIsAnalyzing(false);
     }
@@ -212,16 +216,19 @@ export default function CaseRoom(props: { params: Promise<{ id: string }> }) {
         if (dbError) throw dbError;
         setDocuments(prev => [...prev, docRecord]);
 
-        // 3. Trigger the Anatruth Digest
+        // 3. Trigger the document digest
         fetch("/api/digest", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ documentId: docRecord.id })
         }).then(res => {
-          if (res.ok) {
-            setDocuments(prev => prev.map(d => 
-              d.id === docRecord.id ? { ...d, metadata: { status: "ready" } } : d
-            ));
+          setDocuments(prev => prev.map(d =>
+            d.id === docRecord.id
+              ? { ...d, metadata: { ...(d.metadata || {}), status: res.ok ? "ready" : "error" } }
+              : d
+          ));
+          if (!res.ok) {
+            alert(`Could not index ${file.name}. Check that the analysis service is running.`);
           }
         });
 
@@ -257,7 +264,7 @@ export default function CaseRoom(props: { params: Promise<{ id: string }> }) {
                   <input type="file" className="hidden" onChange={handleFileUpload} disabled={isUploading} multiple />
                 </label>
               </CardTitle>
-              <CardDescription>Upload PDFs or text files for forensic review.</CardDescription>
+              <CardDescription>Upload PDFs or text files for document review.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-2">
               {isUploading && (
@@ -315,7 +322,7 @@ export default function CaseRoom(props: { params: Promise<{ id: string }> }) {
             onClick={handleAnalysis}
           >
             {isAnalyzing ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : <Search className="mr-2 h-5 w-5" />}
-            {isAnalyzing ? "Analyzing..." : "Run Anatruth Engine"}
+            {isAnalyzing ? "Analyzing..." : "Run Analysis"}
           </Button>
 
           <Button 
@@ -335,7 +342,7 @@ export default function CaseRoom(props: { params: Promise<{ id: string }> }) {
             <CardHeader className="border-b bg-muted/20 flex flex-row items-center justify-between">
               <div>
                 <CardTitle className="text-xl">Intelligence Console</CardTitle>
-                <CardDescription>Cross-reference findings and forensic results.</CardDescription>
+                <CardDescription>Cross-reference findings and analysis results.</CardDescription>
               </div>
               {analysisResult && (
                 <Button variant="outline" size="sm" onClick={() => handlePrint()}>
@@ -348,7 +355,7 @@ export default function CaseRoom(props: { params: Promise<{ id: string }> }) {
                 <div className="flex-1 flex flex-col items-center justify-center text-center p-12 opacity-50">
                   <ShieldCheck className="h-16 w-16 mb-4 text-muted-foreground" />
                   <p className="text-muted-foreground max-w-sm">
-                    Upload documents and click "Run Anatruth Engine" to begin the deep forensic cross-referencing process.
+                    Upload documents and click "Run Analysis" to start cross-referencing.
                   </p>
                 </div>
               ) : (
@@ -364,7 +371,7 @@ export default function CaseRoom(props: { params: Promise<{ id: string }> }) {
                       {/* Print Only Header */}
                       <div className="hidden print:block mb-8 border-b-2 border-primary pb-4 text-center">
                         <h1 className="text-3xl font-bold italic tracking-tighter">SPECTRE INTEL</h1>
-                        <p className="text-xs uppercase tracking-widest text-muted-foreground font-semibold">Official Forensic Analysis Report</p>
+                        <p className="text-xs uppercase tracking-widest text-muted-foreground font-semibold">Official Analysis Report</p>
                         <div className="mt-4 flex justify-between text-[10px] text-muted-foreground">
                           <span>Case: {caseData.name}</span>
                           <span>Generated: {new Date().toLocaleString()}</span>
@@ -391,7 +398,7 @@ export default function CaseRoom(props: { params: Promise<{ id: string }> }) {
 
                       {/* Print Only Footer */}
                       <div className="hidden print:block mt-12 pt-4 border-t border-muted text-[8px] text-center text-muted-foreground uppercase tracking-widest">
-                        This document is a computer-generated forensic analysis. Verify all citations manually.
+                        This document is a computer-generated analysis. Verify all citations manually.
                       </div>
                     </div>
                   )}
@@ -414,7 +421,7 @@ export default function CaseRoom(props: { params: Promise<{ id: string }> }) {
                     </label>
                   </div>
                   <p className="text-[10px] text-muted-foreground mb-3 pl-6">
-                    Warning: Allows AI to use outside data if context is missing. Results may not be forensically verified.
+                    Warning: Lets the AI use outside data when your documents do not cover the question. Results may not be checked against your sources.
                   </p>
                </div>
                <div className="w-full flex gap-2">

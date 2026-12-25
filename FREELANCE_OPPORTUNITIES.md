@@ -22,7 +22,7 @@ This document translates your _Code Assets_ into _Sellable Services_. You don't 
 - **Strategy:** Use "Spectre Intel" and "Neon Mesa" as your edge.
 - **Advantages:** Higher rates ($50-$150/hr).
 - **Your Key Plays:**
-  - Forensic Financial Analysis (using Spectre)
+  - Financial Document Analysis (using Spectre)
   - Custom Web Design (using Neon Mesa assets)
   - Cold Outreach Systems Implementation (using Foundry Outreach)
 
@@ -87,7 +87,7 @@ This document translates your _Code Assets_ into _Sellable Services_. You don't 
 
 **Target Market:** Investors, Legal Teams, Competitor Analysts.
 
-### **Listing 7: Forensic Document Analysis (Upwork)**
+### **Listing 7: Document Analysis (Upwork)**
 
 - **Title:** I will professionally analyze 10-K/Financial Reports for risk and insights.
 - **Price:** $200/report or $150/hr.

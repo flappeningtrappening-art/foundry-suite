@@ -15,7 +15,10 @@ export default function Dashboard() {
   useEffect(() => {
     async function loadCases() {
       const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
+      if (!user) {
+        window.location.href = "/login";
+        return;
+      }
 
       const { data } = await supabase
         .from("analysis_cases")
@@ -46,7 +49,7 @@ export default function Dashboard() {
   if (loading) return (
     <div className="h-screen flex flex-col items-center justify-center space-y-4">
       <Loader2 className="h-12 w-12 animate-spin text-primary" />
-      <p className="text-muted-foreground animate-pulse uppercase tracking-widest text-xs font-bold">Initializing Spectre Intel...</p>
+      <p className="text-muted-foreground animate-pulse uppercase tracking-widest text-xs font-bold">Loading cases...</p>
     </div>
   );
 
@@ -55,7 +58,7 @@ export default function Dashboard() {
       <div className="flex justify-between items-center mb-12">
         <div>
           <h1 className="text-4xl font-bold tracking-tighter italic">SPECTRE INTEL</h1>
-          <p className="text-muted-foreground uppercase text-xs tracking-widest font-semibold mt-1">Forensic Intelligence Command</p>
+          <p className="text-muted-foreground uppercase text-xs tracking-widest font-semibold mt-1">Case Investigation Console</p>
         </div>
         <Button onClick={createNewCase} className="font-bold italic">
           <Plus className="mr-2 h-4 w-4" /> New Investigation
@@ -67,7 +70,7 @@ export default function Dashboard() {
           <CardContent className="flex flex-col items-center justify-center py-20 opacity-50">
             <ShieldAlert className="h-16 w-16 mb-4 text-muted-foreground" />
             <p className="text-lg font-medium text-muted-foreground">No Active Investigations</p>
-            <p className="text-sm text-muted-foreground">Launch a new case to begin forensic auditing.</p>
+            <p className="text-sm text-muted-foreground">Launch a new case to start your document review.</p>
           </CardContent>
         </Card>
       ) : (

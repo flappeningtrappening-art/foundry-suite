@@ -46,15 +46,20 @@ export default function IntelDashboard() {
     }
   }
 
-  if (isLoading) return <div className="p-20 text-center">Initializing SPECTRE INTEL...</div>;
+  async function handleLogout() {
+    await supabase.auth.signOut();
+    window.location.href = "/login";
+  }
+
+  if (isLoading) return <div className="p-20 text-center">Initializing GRANT ASSISTANT...</div>;
 
   if (!user) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[80vh] text-center px-4">
         <ShieldCheck className="h-16 w-16 mb-6 text-primary opacity-20" />
-        <h1 className="text-4xl font-bold mb-4 tracking-tighter italic">SPECTRE INTEL</h1>
+        <h1 className="text-4xl font-bold mb-4 tracking-tighter italic">GRANT ASSISTANT</h1>
         <p className="text-muted-foreground mb-8 max-w-md uppercase text-xs tracking-widest font-semibold">
-          High-Stakes Forensic Intelligence. Authorize access to continue.
+          Sign in to review documents and cases.
         </p>
         <Button asChild className="px-8"><Link href="/login">Authorize Access</Link></Button>
       </div>
@@ -65,10 +70,10 @@ export default function IntelDashboard() {
     <div className="container mx-auto p-4 md:p-8 max-w-6xl">
       <div className="flex items-center justify-between mb-12">
         <div>
-          <h1 className="text-4xl font-bold italic tracking-tighter">SPECTRE INTEL</h1>
-          <p className="text-muted-foreground uppercase text-xs tracking-widest font-semibold">Forensic Investigation Hub</p>
+          <h1 className="text-4xl font-bold italic tracking-tighter">GRANT ASSISTANT</h1>
+          <p className="text-muted-foreground uppercase text-xs tracking-widest font-semibold">Document Review Hub</p>
         </div>
-        <Button variant="outline" asChild><Link href="/">Logout</Link></Button>
+        <Button variant="outline" onClick={handleLogout}>Logout</Button>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
@@ -77,7 +82,7 @@ export default function IntelDashboard() {
           <Card className="border-primary/20 bg-primary/5">
             <CardHeader>
               <CardTitle className="text-lg">New Investigation</CardTitle>
-              <CardDescription>Initiate a new forensic analysis case.</CardDescription>
+              <CardDescription>Create a new case.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="space-y-2">
@@ -105,7 +110,7 @@ export default function IntelDashboard() {
                 <span className="font-mono font-bold">{cases.length}</span>
               </div>
               <div className="flex justify-between items-center text-sm">
-                <span className="text-muted-foreground">"Truth Flags" Found</span>
+                <span className="text-muted-foreground">"Flags" Found</span>
                 <span className="font-mono font-bold text-green-500">0</span>
               </div>
             </CardContent>
@@ -121,7 +126,7 @@ export default function IntelDashboard() {
           <div className="grid grid-cols-1 gap-4">
             {cases.length === 0 ? (
               <div className="flex flex-col items-center justify-center h-64 border-2 border-dashed rounded-xl text-muted-foreground bg-muted/5">
-                <p>No active cases. Start one to begin forensic analysis.</p>
+                <p>No active cases. Start one to begin analysis.</p>
               </div>
             ) : (
               cases.map((item) => (

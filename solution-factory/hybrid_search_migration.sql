@@ -13,9 +13,10 @@ create index if not exists document_sections_fts_idx on document_sections using 
 -- 3. Create the Hybrid Search Function
 -- This combines Vector Similarity (Semantic) with Full Text Search (Keyword)
 -- using Reciprocal Rank Fusion (RRF) to sort the best matches to the top.
+-- Cosine distance (<=>) matches the HNSW vector_cosine_ops index.
 create or replace function hybrid_search(
   query_text text,
-  query_embedding vector(768), -- Adjust dimension if using OpenAI (1536) or Gemini (768)
+  query_embedding vector(1024), -- ZhipuAI embedding-3 (1024 dimensions)
   match_count int,
   full_text_weight float default 1.0,
   semantic_weight float default 1.0,
@@ -23,6 +24,7 @@ create or replace function hybrid_search(
 )
 returns setof document_sections
 language sql
+SET search_path = public, extensions
 as $$
 with full_text as (
   select
@@ -38,7 +40,7 @@ with full_text as (
 semantic as (
   select
     id,
-    row_number() over (order by embedding <#> query_embedding) as rank_ix
+    row_number() over (order by embedding <=> query_embedding) as rank_ix
   from
     document_sections
   order by rank_ix

@@ -1,6 +1,6 @@
 import { z } from 'genkit';
 import { ai } from '../genkit';
-import { forensicTool } from '../tools/forensicTool';
+import { runAnalysis } from '../tools/analysisTool';
 
 export const coldEmailFlow = ai.defineFlow(
   {
@@ -26,7 +26,7 @@ export const coldEmailFlow = ai.defineFlow(
       styleInstructions = `STYLE REQUIREMENTS: Mimic this voice exactly: ${input.styleSamples.join("\n")}`;
     }
 
-    const forensicQuery = `
+    const analysisQuery = `
       TASK: Write a world-class, high-conversion cold email.
       
       RECIPIENT CONTEXT: ${input.recipientInfo}
@@ -37,10 +37,10 @@ export const coldEmailFlow = ai.defineFlow(
       
       ${styleInstructions}
       
-      FORENSIC GOAL: 
-      1. Cross-reference the recipient info with the uploaded forensic documents (e.g. Annual Reports, News Articles).
-      2. Find a specific "Nugget of Truth" (a pain point, a recent achievement, or a quote) from the documents.
-      3. Use that nugget in the opening hook to prove this is NOT a mass-blast email.
+      GOAL: 
+      1. Cross-reference the recipient info with the uploaded documents (e.g. Annual Reports, News Articles).
+      2. Find a specific detail (a pain point, a recent achievement, or a quote) from the documents.
+      3. Use that detail in the opening hook to prove this is NOT a mass-blast email.
       4. If documents are missing, write a high-quality personalized draft based on the manual info. 
       
       OUTPUT FORMAT:
@@ -49,8 +49,8 @@ export const coldEmailFlow = ai.defineFlow(
       - Cite source page numbers if referencing specific document findings.
     `;
 
-    const result = await forensicTool({
-      query: forensicQuery,
+    const result = await runAnalysis({
+      query: analysisQuery,
       caseId: input.caseId,
       userId: input.userId,
       includeGeneralKnowledge: true // Outreach benefits from web search

@@ -2,12 +2,20 @@ import os
 import requests
 import json
 import uuid
+from dotenv import load_dotenv
 from supabase import create_client, Client
+
+# Load config (path is relative to this script, not the current directory)
+ROOT_DIR = os.path.dirname(os.path.abspath(__file__))
+load_dotenv(os.path.join(ROOT_DIR, "solution-factory", "services", "analytic-service", ".env"))
 
 # Configuration
 SUPABASE_URL = os.getenv("SUPABASE_URL")
 SUPABASE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY")
-ANALYTIC_SERVICE_URL = "http://127.0.0.1:8000/api/v1"
+ANALYTIC_SERVICE_URL = os.getenv("ANALYTIC_SERVICE_URL", "http://127.0.0.1:8000/api/v1")
+
+if not SUPABASE_URL or not SUPABASE_KEY:
+    raise SystemExit("Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY in analytic-service/.env")
 
 # REAL DATA FOR TESTING
 TEST_CASE_ID = str(uuid.uuid4())
@@ -49,36 +57,37 @@ def setup_test_data():
     print(f"Copied {len(new_sections)} sections into test case.")
     return True
 
-def test_forensic_marketing():
-    print("\n--- [TEST: REAL ESTATE FACTORY (Forensic Marketing)] ---")
+def test_listing_marketing():
+    print("\n--- [TEST: REAL ESTATE FACTORY (Listing Marketing)] ---")
     address = "742 Evergreen Terrace"
     features = "Pink house, two car garage, near nuclear plant, friendly neighbors"
     
-    forensic_query = f"""
+    listing_query = f"""
       TASK: Write a high-end, compelling real estate listing description for the property at {address}.
       
       PROPERTY DATA (Manual):
       - Price: $450,000
       - Manual Features: {features}
       
-      FORENSIC GOAL: 
-      1. Cross-reference the manual features above with the uploaded forensic documents.
+      GOAL: 
+      1. Cross-reference the manual features above with the uploaded documents.
       2. Find value-adds or risks.
       
       OUTPUT FORMAT: Catchy headline, 200 words copy, source citations.
     """
     
     payload = {
-        "query": forensic_query,
+        "query": listing_query,
         "case_id": TEST_CASE_ID,
         "user_id": USER_ID
     }
     
-    response = requests.post(f"{ANALYTIC_SERVICE_URL}/analyze/", json=payload)
+    response = requests.post(f"{ANALYTIC_SERVICE_URL}/analyze/", json=payload, timeout=300)
+    response.raise_for_status()
     result = response.json()
     print(f"LISTING RESULT:\n{result['report'][:1000]}\n")
     if result['citations']:
-        print(f"SUCCESS: Grounded in {len(result['citations'])} forensic sources.")
+        print(f"SUCCESS: Grounded in {len(result['citations'])} document sources.")
 
 def test_contradiction_engine():
     print("\n--- [TEST: CONTRADICTION ENGINE] ---")
@@ -97,12 +106,13 @@ def test_contradiction_engine():
         "document_ids": doc_ids[:2]
     }
     
-    response = requests.post(f"{ANALYTIC_SERVICE_URL}/contradictions/", json=payload)
+    response = requests.post(f"{ANALYTIC_SERVICE_URL}/contradictions/", json=payload, timeout=300)
+    response.raise_for_status()
     result = response.json()
     print(f"CONTRADICTION REPORT:\n{result['report'][:1000]}\n")
 
 if __name__ == "__main__":
     if setup_test_data():
-        test_forensic_marketing()
+        test_listing_marketing()
         test_contradiction_engine()
         print("\n--- FULL SCALE TEST COMPLETE ---")

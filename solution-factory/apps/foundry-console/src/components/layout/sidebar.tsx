@@ -20,7 +20,7 @@ import {
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-const PRODUCTION_LINES = [
+const APPS = [
   { name: "FINANCE", icon: Activity, url: "http://localhost:3000", color: "text-blue-500" },
   { name: "X-THREAD", icon: Twitter, url: "http://localhost:3001", color: "text-sky-400" },
   { name: "LEGAL", icon: Gavel, url: "http://localhost:3002", color: "text-amber-600" },
@@ -46,24 +46,24 @@ export function IndustrialSidebar() {
       {/* Main Nav */}
       <nav className="flex-1 p-4 space-y-8">
         <div>
-          <p className="text-[9px] font-bold uppercase tracking-widest text-zinc-600 mb-4 px-2">Core Command</p>
+          <p className="text-[9px] font-bold uppercase tracking-widest text-zinc-600 mb-4 px-2">Main</p>
           <div className="space-y-1">
             <Link href="/" className={`flex items-center gap-3 px-3 py-2 rounded-md text-xs font-bold transition-colors ${pathname === '/' ? 'bg-zinc-900 text-primary' : 'hover:bg-zinc-900 hover:text-zinc-100'}`}>
               <LayoutDashboard className="w-4 h-4" /> Lobby Console
             </Link>
             <Link href="/factory-stats" className={`flex items-center gap-3 px-3 py-2 rounded-md text-xs font-bold transition-colors ${pathname === '/factory-stats' ? 'bg-zinc-900 text-primary' : 'hover:bg-zinc-900 hover:text-zinc-100'}`}>
-              <Zap className="w-4 h-4 text-amber-500 shadow-sm" /> Factory Stats (TPS)
+              <Zap className="w-4 h-4 text-amber-500 shadow-sm" /> Usage Stats
             </Link>
             <Link href="/shared-vault" className={`flex items-center gap-3 px-3 py-2 rounded-md text-xs font-bold transition-colors ${pathname === '/shared-vault' ? 'bg-zinc-900 text-primary' : 'hover:bg-zinc-900 hover:text-zinc-100'}`}>
-              <Database className="w-4 h-4" /> Yokoten Vault
+              <Database className="w-4 h-4" /> Shared Findings
             </Link>
           </div>
         </div>
 
         <div>
-          <p className="text-[9px] font-bold uppercase tracking-widest text-zinc-600 mb-4 px-2">Active Production Lines</p>
+          <p className="text-[9px] font-bold uppercase tracking-widest text-zinc-600 mb-4 px-2">Apps</p>
           <div className="space-y-1">
-            {PRODUCTION_LINES.map((line) => (
+            {APPS.map((line) => (
               <a key={line.name} href={line.url} target="_blank" rel="noopener noreferrer" className="flex items-center justify-between group px-3 py-2 rounded-md text-xs font-bold transition-colors hover:bg-zinc-900 hover:text-zinc-100">
                 <div className="flex items-center gap-3">
                   <line.icon className={`w-4 h-4 ${line.color} opacity-70 group-hover:opacity-100`} />
@@ -79,7 +79,7 @@ export function IndustrialSidebar() {
       {/* System Health Footer */}
       <div className="p-4 border-t border-zinc-800 space-y-3">
         <div className="flex items-center justify-between">
-          <p className="text-[8px] font-bold uppercase text-zinc-600">6-Sigma Status</p>
+          <p className="text-[8px] font-bold uppercase text-zinc-600">Service Status</p>
           <p className="text-[8px] font-mono text-green-500">99.98%</p>
         </div>
         <div className="h-1 w-full bg-zinc-800 rounded-full overflow-hidden">

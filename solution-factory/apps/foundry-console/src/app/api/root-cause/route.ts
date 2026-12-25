@@ -1,6 +1,14 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 
+function analyticBaseUrl() {
+  const raw = (process.env.ANALYTIC_SERVICE_URL || "http://localhost:8000/api/v1/analyze")
+    .trim()
+    .replace(/\/+$/, "");
+  const match = raw.match(/^(https?:\/\/[^/]+)(\/api\/v1)?/i);
+  return match ? `${match[1]}${match[2] || "/api/v1"}` : "http://localhost:8000/api/v1";
+}
+
 export async function POST(request: Request) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
@@ -14,7 +22,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const analyticServiceUrl = process.env.ANALYTIC_SERVICE_URL?.replace("/analyze", "/root-cause") || "http://localhost:8000/api/v1/root-cause";
+    const analyticServiceUrl = `${analyticBaseUrl()}/root-cause/`;
     
     const response = await fetch(analyticServiceUrl, {
       method: "POST",
@@ -27,8 +35,14 @@ export async function POST(request: Request) {
     });
 
     if (!response.ok) {
-      const errorData = await response.json();
-      throw new Error(errorData.detail || "5-Why Agent failed");
+      const errorText = await response.text();
+      let detail: any = errorText;
+      try {
+        detail = JSON.parse(errorText).detail || errorText;
+      } catch {
+        // keep raw text
+      }
+      throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
     }
 
     const data = await response.json();

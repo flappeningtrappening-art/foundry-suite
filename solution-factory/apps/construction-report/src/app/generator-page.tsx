@@ -10,7 +10,7 @@ import { Mic, Upload, FileText, Play, CheckCircle2, Loader2, List, Trash2, Searc
 import Link from "next/link";
 import { useReactToPrint } from "react-to-print";
 
-export default function FieldServiceDashboard({ user }: { user: any }) {
+export default function ConstructionDashboard({ user }: { user: any }) {
   const [jobs, setJobs] = useState<any[]>([]);
   const [activeJob, setActiveJob] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -19,6 +19,7 @@ export default function FieldServiceDashboard({ user }: { user: any }) {
 
   useEffect(() => {
     if (user) loadJobs();
+    else setIsLoading(false);
   }, [user]);
 
   const loadJobs = async () => {
@@ -42,6 +43,16 @@ export default function FieldServiceDashboard({ user }: { user: any }) {
     }
     setIsCreating(false);
   };
+
+  if (!user) {
+    return (
+      <div className="flex flex-col items-center justify-center flex-1 px-6 text-center py-20">
+        <h1 className="text-4xl font-bold mb-4">FOUNDRY CONSTRUCTION</h1>
+        <p className="mb-6">Log in to manage daily site reports.</p>
+        <Button asChild><Link href="/login">Log In</Link></Button>
+      </div>
+    );
+  }
 
   if (isLoading) return <div className="p-20 text-center animate-pulse">Initializing FOUNDRY CONSTRUCTION...</div>;
 
@@ -114,18 +125,21 @@ function JobEditor({ job, onBack }: { job: any, onBack: () => void }) {
     try {
         const { data: { user } } = await supabase.auth.getUser();
         const path = `${user!.id}/construction/${job.id}/${Date.now()}-${file.name}`;
-        await supabase.storage.from("site-photos").upload(path, file);
+        const { error: uploadError } = await supabase.storage.from("site-photos").upload(path, file);
+        if (uploadError) throw uploadError;
         
-        await supabase.from("site_observations").insert({
+        const { error: insertError } = await supabase.from("site_observations").insert({
             project_id: job.id,
             user_id: user!.id,
             photo_path: path,
             notes: "Safety Check: Passed. Site progress on schedule.",
             is_compliant: true
         });
+        if (insertError) throw insertError;
         loadEntries();
-    } catch (err) {
+    } catch (err: any) {
         console.error(err);
+        alert(`Upload failed: ${err.message || err}`);
     } finally {
         setIsUploading(false);
     }

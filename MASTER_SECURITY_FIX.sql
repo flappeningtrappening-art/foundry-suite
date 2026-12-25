@@ -1,8 +1,11 @@
--- THE FOUNDRY | DATABASE SECURITY & PERFORMANCE OVERHAUL (v1.7)
+-- THE FOUNDRY | DATABASE SECURITY & PERFORMANCE OVERHAUL (v1.8)
 -- Addressing Supabase Security Alerts and RLS Performance Bottlenecks
 
 -- 1. MOVE EXTENSIONS TO DEDICATED SCHEMA
--- This improves security by keeping extensions out of the public schema
+-- This improves security by keeping extensions out of the public schema.
+-- NOTE: every function that uses vector types/operators must include
+-- "extensions" in its search_path, e.g. SET search_path = public, extensions.
+-- All RPC functions in this repo already do.
 CREATE SCHEMA IF NOT EXISTS extensions;
 CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA extensions;
 
@@ -43,20 +46,24 @@ DROP POLICY IF EXISTS "Foundry User Access" ON public.case_documents;
 CREATE POLICY "Foundry User Access" ON public.case_documents 
 FOR ALL USING (
     (user_id = (select auth.uid())) OR 
-    (auth.role() = (select 'service_role'))
+    (auth.role() = 'service_role')
+)
+WITH CHECK (
+    (user_id = (select auth.uid())) OR 
+    (auth.role() = 'service_role')
 );
 
--- forensic_audit_logs
-ALTER TABLE public.forensic_audit_logs ENABLE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS "Users can view their own audit logs" ON public.forensic_audit_logs;
-CREATE POLICY "Users can view their own audit logs" ON public.forensic_audit_logs 
+-- audit_logs
+ALTER TABLE public.audit_logs ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Users can view their own audit logs" ON public.audit_logs;
+CREATE POLICY "Users can view their own audit logs" ON public.audit_logs 
 FOR SELECT USING (user_id = (select auth.uid()));
 
-DROP POLICY IF EXISTS "Users can insert their own audit logs" ON public.forensic_audit_logs;
-CREATE POLICY "Users can insert their own audit logs" ON public.forensic_audit_logs 
+DROP POLICY IF EXISTS "Users can insert their own audit logs" ON public.audit_logs;
+CREATE POLICY "Users can insert their own audit logs" ON public.audit_logs 
 FOR INSERT WITH CHECK (
     (user_id = (select auth.uid())) OR 
-    (auth.role() = (select 'service_role'))
+    (auth.role() = 'service_role')
 );
 
 -- shared_intelligence_vault
@@ -69,7 +76,7 @@ DROP POLICY IF EXISTS "Users can insert their own case intelligence" ON public.s
 CREATE POLICY "Users can insert their own case intelligence" ON public.shared_intelligence_vault 
 FOR INSERT WITH CHECK (
     (user_id = (select auth.uid())) OR 
-    (auth.role() = (select 'service_role'))
+    (auth.role() = 'service_role')
 );
 
 -- 3. REMINDER: LEAKED PASSWORD PROTECTION

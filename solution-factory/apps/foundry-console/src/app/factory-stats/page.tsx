@@ -1,5 +1,4 @@
 "use client";
-export const dynamic = "force-dynamic";
 
 import React from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -47,9 +46,13 @@ export default function FactoryStats() {
       if (res.ok) {
         alert("5-Why Root Cause Analysis Complete. Result saved to Vault.");
         setUnverifiedFindings(prev => prev.filter(f => f.id !== findingId));
+      } else {
+        const data = await res.json().catch(() => ({}));
+        alert(`Root cause analysis failed: ${data.error || res.statusText}`);
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
+      alert(`Root cause analysis failed: ${err.message}`);
     } finally {
       setIsProcessingRCA(null);
     }
@@ -59,44 +62,44 @@ export default function FactoryStats() {
     <div className="p-4 md:p-8 max-w-7xl space-y-8">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold tracking-tighter italic uppercase text-primary">Production Intelligence</h1>
-          <p className="text-muted-foreground text-xs font-bold uppercase tracking-[0.2em]">TPS-Oversight & Quality Control</p>
+          <h1 className="text-3xl font-bold tracking-tighter italic uppercase text-primary">Usage Overview</h1>
+          <p className="text-muted-foreground text-xs font-bold uppercase tracking-[0.2em]">Usage and quality checks</p>
         </div>
         <div className="flex items-center gap-2 bg-green-500/10 text-green-600 px-4 py-2 rounded-full border border-green-500/20">
           <CheckCircle2 className="w-4 h-4" />
-          <span className="text-xs font-bold uppercase tracking-widest">System Optimization: Active</span>
+          <span className="text-xs font-bold uppercase tracking-widest">Service Status: Active</span>
         </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        {/* Kaizen Card */}
+        {/* Success Rate Card */}
         <Card className="border-l-4 border-l-blue-500">
           <CardHeader className="pb-2">
             <div className="flex justify-between items-start">
-              <CardTitle className="text-sm font-bold uppercase tracking-widest text-muted-foreground">Kaizen</CardTitle>
+              <CardTitle className="text-sm font-bold uppercase tracking-widest text-muted-foreground">Success Rate</CardTitle>
               <TrendingUp className="w-4 h-4 text-blue-500" />
             </div>
           </CardHeader>
           <CardContent>
             <div className="text-3xl font-bold italic">98.4%</div>
-            <p className="text-[10px] text-muted-foreground mt-1">Efficiency gain since v1.0 deployment.</p>
+            <p className="text-[10px] text-muted-foreground mt-1">Successful generations since v1.0.</p>
             <div className="mt-4 h-1 w-full bg-muted rounded-full overflow-hidden">
               <div className="h-full bg-blue-500 w-[98%]" />
             </div>
           </CardContent>
         </Card>
 
-        {/* Yokoten Card */}
+        {/* Shared Findings Card */}
         <Card className="border-l-4 border-l-purple-500">
           <CardHeader className="pb-2">
             <div className="flex justify-between items-start">
-              <CardTitle className="text-sm font-bold uppercase tracking-widest text-muted-foreground">Yokoten</CardTitle>
+              <CardTitle className="text-sm font-bold uppercase tracking-widest text-muted-foreground">Shared Findings</CardTitle>
               <Share2 className="w-4 h-4 text-purple-500" />
             </div>
           </CardHeader>
           <CardContent>
             <div className="text-3xl font-bold italic">12/12</div>
-            <p className="text-[10px] text-muted-foreground mt-1">Agent nodes sharing horizontal logic.</p>
+            <p className="text-[10px] text-muted-foreground mt-1">Findings saved to the shared vault.</p>
             <div className="mt-4 flex gap-1">
               {[...Array(10)].map((_, i) => (
                 <div key={i} className="h-1 flex-1 bg-purple-500 rounded-full" />
@@ -122,17 +125,17 @@ export default function FactoryStats() {
           </CardContent>
         </Card>
 
-        {/* 6 Sigma Card */}
+        {/* Error Rate Card */}
         <Card className="border-l-4 border-l-red-500">
           <CardHeader className="pb-2">
             <div className="flex justify-between items-start">
-              <CardTitle className="text-sm font-bold uppercase tracking-widest text-muted-foreground">6-Sigma</CardTitle>
+              <CardTitle className="text-sm font-bold uppercase tracking-widest text-muted-foreground">Error Rate</CardTitle>
               <AlertTriangle className="w-4 h-4 text-red-500" />
             </div>
           </CardHeader>
           <CardContent>
             <div className="text-3xl font-bold italic">3.4</div>
-            <p className="text-[10px] text-muted-foreground mt-1">Defects per million generations.</p>
+            <p className="text-[10px] text-muted-foreground mt-1">Failed generations per million.</p>
             <div className="mt-4 h-1 w-full bg-muted rounded-full overflow-hidden">
               <div className="h-full bg-red-500 w-[5%]" />
             </div>
@@ -140,11 +143,11 @@ export default function FactoryStats() {
         </Card>
       </div>
 
-      {/* 3M Optimization Console */}
+      {/* Output Optimization */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <Card className="bg-zinc-950 text-zinc-100 border-zinc-800">
           <CardHeader>
-            <CardTitle className="text-sm font-bold uppercase tracking-[0.3em] text-zinc-500">Muda (Waste Elimination)</CardTitle>
+            <CardTitle className="text-sm font-bold uppercase tracking-[0.3em] text-zinc-500">Wasted Output</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="flex justify-between items-end">
@@ -164,7 +167,7 @@ export default function FactoryStats() {
 
         <Card className="bg-zinc-950 text-zinc-100 border-zinc-800">
           <CardHeader>
-            <CardTitle className="text-sm font-bold uppercase tracking-[0.3em] text-zinc-500">Mura (Unevenness Control)</CardTitle>
+            <CardTitle className="text-sm font-bold uppercase tracking-[0.3em] text-zinc-500">Response Time Spread</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="flex justify-between items-end">
@@ -186,7 +189,7 @@ export default function FactoryStats() {
 
         <Card className="bg-zinc-950 text-zinc-100 border-zinc-800">
           <CardHeader>
-            <CardTitle className="text-sm font-bold uppercase tracking-[0.3em] text-zinc-500">Muri (Overburden Prevention)</CardTitle>
+            <CardTitle className="text-sm font-bold uppercase tracking-[0.3em] text-zinc-500">Context Load</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="flex justify-between items-end">
@@ -200,7 +203,7 @@ export default function FactoryStats() {
             </div>
             <div className="space-y-1">
               <div className="flex justify-between text-[8px] uppercase font-bold text-zinc-500">
-                <span>Gemini API Quota</span>
+                <span>ZhipuAI API Quota</span>
                 <span>12/60 RPM</span>
               </div>
               <div className="h-1 w-full bg-zinc-800 rounded-full overflow-hidden">
@@ -212,11 +215,11 @@ export default function FactoryStats() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {/* Production Line View */}
+        {/* App Load View */}
         <Card className="lg:col-span-2">
           <CardHeader className="border-b bg-muted/5">
-            <CardTitle className="text-lg italic">Active Production Lines</CardTitle>
-            <CardDescription className="text-[10px] uppercase font-bold tracking-widest">Real-time Agent Throughput</CardDescription>
+            <CardTitle className="text-lg italic">Apps</CardTitle>
+            <CardDescription className="text-[10px] uppercase font-bold tracking-widest">Current load per app</CardDescription>
           </CardHeader>
           <CardContent className="p-0">
             <div className="divide-y divide-muted/50">
@@ -235,11 +238,11 @@ export default function FactoryStats() {
                   </div>
                   <div className="flex items-center gap-12">
                     <div className="text-right">
-                      <p className="text-[8px] uppercase font-bold text-muted-foreground">Line Load</p>
+                      <p className="text-[8px] uppercase font-bold text-muted-foreground">Load</p>
                       <p className="text-xs font-mono">{line.load}%</p>
                     </div>
                     <div className="text-right">
-                      <p className="text-[8px] uppercase font-bold text-muted-foreground">Accuracy Sigma</p>
+                      <p className="text-[8px] uppercase font-bold text-muted-foreground">Accuracy</p>
                       <p className="text-xs font-mono">{line.accuracy}%</p>
                     </div>
                     <BarChart3 className="w-4 h-4 text-muted-foreground opacity-30" />
@@ -250,20 +253,20 @@ export default function FactoryStats() {
           </CardContent>
         </Card>
 
-        {/* Jidoka / Alerts */}
+        {/* Items to review */}
         <Card className="bg-red-500/5 border-red-500/20">
           <CardHeader>
             <CardTitle className="text-lg italic text-red-600 flex items-center gap-2">
               <AlertTriangle className="w-5 h-5" />
-              Jidoka Queue
+              Items to Review
             </CardTitle>
-            <CardDescription className="text-[10px] uppercase font-bold tracking-widest text-red-600/60">Anomalies requiring inspection</CardDescription>
+            <CardDescription className="text-[10px] uppercase font-bold tracking-widest text-red-600/60">Unverified findings</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             {unverifiedFindings.length === 0 ? (
               <div className="text-center py-8 opacity-20">
                 <CheckCircle2 className="w-8 h-8 mx-auto mb-2 text-green-600" />
-                <p className="text-[10px] font-bold uppercase tracking-widest text-green-600">All Nodes Verified</p>
+                <p className="text-[10px] font-bold uppercase tracking-widest text-green-600">All findings verified</p>
               </div>
             ) : (
               unverifiedFindings.map((finding) => (

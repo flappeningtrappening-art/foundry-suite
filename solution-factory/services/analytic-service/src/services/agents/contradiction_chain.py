@@ -32,9 +32,9 @@ async def run_contradiction_chain(
 
     # 2. Fetch Filenames
     files_result = supabase.from_("case_documents").select("id, file_name").in_("id", document_ids).execute()
-    file_map = {f['id']: f['file_name'] for f in files_result.data}
+    file_map = {f['id']: f['file_name'] for f in (files_result.data or [])}
 
-    # 2.5 Yokoten: Retrieve Shared Intelligence
+    # 2.5 Retrieve shared findings from other runs
     shared_intel_context = ""
     try:
         shared_intel_result = supabase.table("shared_intelligence_vault") \
@@ -47,9 +47,9 @@ async def run_contradiction_chain(
                 f"EXISTING {item['finding_type'].upper()} (from {item['source_agent']}): {item['content']}"
                 for item in shared_intel_result.data
             ]
-            shared_intel_context = "\n--- YOKOTEN SHARED TRUTH ---\n" + "\n".join(shared_intel_blocks)
+            shared_intel_context = "\n--- SHARED FINDINGS ---\n" + "\n".join(shared_intel_blocks)
     except Exception as e:
-        print(f"Yokoten Retrieval Failed: {e}")
+        print(f"Shared findings retrieval failed: {e}")
 
     # 3. Context Preparation
     context_blocks = []
@@ -59,7 +59,8 @@ async def run_contradiction_chain(
         content = sec['content']
         
         page_match = re.search(r"\[Page: (\d+)\]", content)
-        page_num = int(page_match.group(1)) if page_match else (sec.get('metadata', {}).get('page') if sec.get('metadata') else None)
+        metadata = sec.get('metadata') or {}
+        page_num = int(page_match.group(1)) if page_match else metadata.get('page')
         
         clean_content = content.replace(f"[Page: {page_num}]", "").strip() if page_num else content
         
@@ -69,18 +70,18 @@ async def run_contradiction_chain(
     context_text = "\n".join(context_blocks)
 
     # 4. Agentic Contradiction Loop
-    def get_model_kwargs(model_name: str):
-        kwargs = {"num_retries": 3}
-        if "glm" in model_name.lower():
-            kwargs["api_base"] = settings.ZHIPUAI_API_BASE
-            kwargs["api_key"] = settings.ZHIPUAI_API_KEY
-            kwargs["custom_llm_provider"] = "openai"
-        return kwargs
+    def get_model_kwargs():
+        return {
+            "num_retries": 3,
+            "api_base": settings.ZHIPUAI_API_BASE.rstrip("/"),
+            "api_key": settings.ZHIPUAI_API_KEY,
+            "custom_llm_provider": "openai",
+        }
 
     # Agent 1: The Cross-Examiner (Prosecutor - GLM)
     print(f"Executing Cross-Examiner using {settings.PROSECUTOR_MODEL}...")
     cross_examiner_prompt = f"""
-    ROLE: Forensic Cross-Examiner
+    ROLE: Cross-Examiner
     CONTEXT: {context_text}
     {shared_intel_context}
     TASK: Find contradictions BETWEEN the documents. 
@@ -92,14 +93,14 @@ async def run_contradiction_chain(
         model=settings.PROSECUTOR_MODEL, 
         messages=messages_1, 
         temperature=0.1,
-        **get_model_kwargs(settings.PROSECUTOR_MODEL)
+        **get_model_kwargs()
     )
     findings = response_1.choices[0].message.content
 
-    # Agent 2: The Auditor (Orchestrator - Gemini)
+    # Agent 2: The Auditor (Orchestrator - GLM)
     print(f"Executing Auditor using {settings.DEFAULT_MODEL}...")
     auditor_prompt = f"""
-    ROLE: Forensic Auditor (Orchestrator Review)
+    ROLE: Reviewer
     CONTEXT: {context_text}
     PREVIOUS FINDINGS: {findings}
     TASK: Verify contradictions. Organize by severity.
@@ -110,14 +111,14 @@ async def run_contradiction_chain(
         model=settings.DEFAULT_MODEL, 
         messages=messages_2, 
         temperature=0.1,
-        **get_model_kwargs(settings.DEFAULT_MODEL)
+        **get_model_kwargs()
     )
     audited_findings = response_2.choices[0].message.content
 
     # Agent 3: The Judge (GLM)
     print(f"Executing Judge using {settings.JUDGE_MODEL}...")
     judge_prompt = f"""
-    ROLE: SPECTRE Chief Intelligence Officer
+    ROLE: Lead Report Writer
     CONTEXT: {context_text}
     AUDITED FINDINGS: {audited_findings}
     TASK: Write the final "Contradiction & Discrepancy Report".
@@ -131,7 +132,7 @@ async def run_contradiction_chain(
         model=settings.JUDGE_MODEL, 
         messages=messages_3, 
         temperature=0.2,
-        **get_model_kwargs(settings.JUDGE_MODEL)
+        **get_model_kwargs()
     )
     full_text = final_response.choices[0].message.content
     print(f"Judge complete using {settings.JUDGE_MODEL}.")
@@ -148,7 +149,7 @@ async def run_contradiction_chain(
         except Exception as e:
             print(f"Findings Extraction Failed: {e}")
 
-    # 5. Save Findings to Vault (Yokoten)
+    # 5. Save findings to the shared vault
     if findings_to_save:
         try:
             for finding in findings_to_save:
@@ -163,13 +164,6 @@ async def run_contradiction_chain(
                 }).execute()
         except Exception as ve:
             print(f"FAILED TO SAVE VAULT FINDINGS (Table likely missing): {ve}")
-
-    return AnalysisResponse(
-        report=report_text,
-        citations=[SourceCitation(**c) for c in citations_data[:50]],
-        contradictions_found=True,
-        metadata={"model": final_response.model, "agents_involved": 3}
-    )
 
     return AnalysisResponse(
         report=report_text,

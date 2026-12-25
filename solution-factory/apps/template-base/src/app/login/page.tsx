@@ -12,13 +12,17 @@ import { headers } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 
-export default function LoginPage() {
+export default async function LoginPage(props: {
+  searchParams: Promise<{ message: string }>;
+}) {
+  const searchParams = await props.searchParams;
   const signIn = async (formData: FormData) => {
     "use server";
 
     const email = formData.get("email") as string;
-    const supabase = createClient();
-    const origin = headers().get("origin");
+    const supabase = await createClient();
+    const requestHeaders = await headers();
+    const origin = requestHeaders.get("origin");
 
     const { error } = await supabase.auth.signInWithOtp({
       email,
@@ -29,8 +33,7 @@ export default function LoginPage() {
 
     if (error) {
       console.log(error);
-      // TODO: Handle error case
-      return;
+      return redirect(`/login?message=Could not authenticate user: ${error.message}`);
     }
 
     return redirect("/confirm");
@@ -46,6 +49,11 @@ export default function LoginPage() {
           </CardDescription>
         </CardHeader>
         <CardContent>
+          {searchParams?.message && (
+            <div className="mb-4 p-4 bg-destructive/10 text-destructive text-center rounded-md">
+              {searchParams.message}
+            </div>
+          )}
           <form action={signIn} className="space-y-4">
             <div>
               <Label htmlFor="email">Email</Label>

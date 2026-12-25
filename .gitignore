@@ -1,11 +1,12 @@
 # Environments
 .env
 .env.local
-venv/
-ENV/
-bin/
-lib/
-include/
+/venv/
+solution-factory/services/analytic-service/venv/
+/ENV/
+/bin/
+/lib/
+/include/
 
 # Dependencies
 node_modules/
@@ -13,6 +14,8 @@ pnpm-lock.yaml
 package-lock.json
 
 # Build/Logs
+.next/
+.genkit/
 dist/
 build/
 *.log
@@ -24,3 +27,6 @@ __pycache__/
 .DS_Store
 .vscode/
 *.swp
+
+# TypeScript incremental build info
+*.tsbuildinfo

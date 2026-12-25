@@ -44,7 +44,7 @@ export function GeneratorPage({ user }: { user: any }) {
   const [styles, setStyles] = useState<any[]>([]);
   const [selectedStyleId, setSelectedStyleId] = useState<string>("");
   
-  // Forensic State
+  // Document State
   const [documents, setDocuments] = useState<any[]>([]);
   const [isUploading, setIsUploading] = useState(false);
 
@@ -139,7 +139,7 @@ export function GeneratorPage({ user }: { user: any }) {
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      // Check if it's a CSV for bulk mode OR a PDF for forensic locker
+      // Check if it's a CSV for bulk mode OR a PDF for the document locker
       if (file.name.endsWith('.csv') && activeTab === 'bulk') {
         Papa.parse(file, {
           header: true,
@@ -271,8 +271,9 @@ export function GeneratorPage({ user }: { user: any }) {
     
     setIsLoading(true);
     setError(null);
-    const initialResults = csvData.map(row => ({
-      topic: row[selectedColumn],
+    const rows = csvData.filter(row => String(row[selectedColumn] || "").trim());
+    const initialResults = rows.map(row => ({
+      topic: String(row[selectedColumn]).trim(),
       thread: "",
       status: "pending" as const
     }));
@@ -294,6 +295,7 @@ export function GeneratorPage({ user }: { user: any }) {
           if (data.isQuotaExceeded) {
             setIsQuotaExceeded(true);
             setIsLoading(false);
+            setCurrentBulkIndex(-1);
             return;
           }
           throw new Error(data.error);
@@ -312,7 +314,7 @@ export function GeneratorPage({ user }: { user: any }) {
     return (
       <div className="flex flex-col items-center justify-center w-full flex-1 px-20 text-center py-20">
         <h1 className="text-4xl font-bold mb-4">FOUNDRY X</h1>
-        <p className="mb-6">Log in to deploy your digital ghostwriting team.</p>
+        <p className="mb-6">Log in to write threads in your own voice.</p>
         <Button asChild><Link href="/login">Log In</Link></Button>
       </div>
     );
@@ -408,7 +410,7 @@ export function GeneratorPage({ user }: { user: any }) {
               <Card>
                 <CardHeader>
                   <CardTitle className="text-lg flex items-center justify-between">
-                    Truth Locker
+                    Document Locker
                     <label className="cursor-pointer hover:text-primary transition-colors">
                       <Upload className="h-5 w-5" />
                       <input type="file" className="hidden" accept=".pdf" onChange={handleFileUpload} disabled={isUploading} />
@@ -439,7 +441,7 @@ export function GeneratorPage({ user }: { user: any }) {
                 <CardHeader className="border-b bg-muted/20 flex flex-row items-center justify-between">
                   <div>
                     <CardTitle className="text-xl">Thread Intelligence</CardTitle>
-                    <CardDescription>Viral content, forensically grounded.</CardDescription>
+                    <CardDescription>Content checked against your documents.</CardDescription>
                   </div>
                   {generatedThread && (
                     <Button variant="outline" size="sm" onClick={() => handlePrint()}>
@@ -452,7 +454,7 @@ export function GeneratorPage({ user }: { user: any }) {
                     <div className="flex-1 flex flex-col items-center justify-center text-center p-12 opacity-50">
                       <ShieldCheck className="h-16 w-16 mb-4 text-muted-foreground" />
                       <p className="text-muted-foreground max-w-sm italic text-sm">
-                        Upload source materials and hit "Generate Thread" to create a truth-backed viral narrative.
+                        Upload source materials and hit "Generate Thread" to create a thread based on your documents.
                       </p>
                     </div>
                   ) : (

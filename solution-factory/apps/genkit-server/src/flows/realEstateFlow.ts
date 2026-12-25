@@ -1,6 +1,6 @@
 import { z } from 'genkit';
 import { ai } from '../genkit';
-import { forensicTool } from '../tools/forensicTool';
+import { runAnalysis } from '../tools/analysisTool';
 
 export const realEstateFlow = ai.defineFlow(
   {
@@ -37,7 +37,7 @@ export const realEstateFlow = ai.defineFlow(
       `;
     }
 
-    const forensicQuery = `
+    const analysisQuery = `
       TASK: Write a high-end, compelling real estate listing description for the property at ${input.address}.
       
       PROPERTY DATA (Manual):
@@ -48,10 +48,10 @@ export const realEstateFlow = ai.defineFlow(
       
       ${styleInstructions}
       
-      FORENSIC GOAL: 
-      1. Cross-reference the manual features above with the uploaded forensic documents (inspection reports/disclosures).
+      GOAL: 
+      1. Cross-reference the manual features above with the uploaded documents (inspection reports/disclosures).
       2. If you find value-adds in the documents not mentioned manually, include them.
-      3. If you find contradictions (e.g. manual entry says "New Roof" but report says "Repair Needed"), list the property accurately and add a section at the bottom titled "**FORENSIC RISK ALERT**" explaining the discrepancy.
+      3. If you find contradictions (e.g. manual entry says "New Roof" but report says "Repair Needed"), list the property accurately and add a section at the bottom titled "**RISK ALERT**" explaining the discrepancy.
       
       OUTPUT FORMAT:
       - A catchy headline.
@@ -61,9 +61,9 @@ export const realEstateFlow = ai.defineFlow(
 
     // We call the tool directly (as a function) since we know exactly what we want to do.
     // Alternatively, we could let the LLM decide to call it, but for this specific flow,
-    // we ALWAYS want to run the forensic analysis.
-    const result = await forensicTool({
-      query: forensicQuery,
+    // we ALWAYS want to check the listing against the uploaded documents.
+    const result = await runAnalysis({
+      query: analysisQuery,
       caseId: input.caseId,
       userId: input.userId,
       includeGeneralKnowledge: false

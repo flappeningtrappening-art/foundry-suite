@@ -1,14 +1,29 @@
 import express from 'express';
 import cors from 'cors';
 import * as process from 'process';
+import { callZhipu, getZhipuApiKey } from './zhipu';
 
+/**
+ * Standalone Express server for the Foundry production endpoints.
+ * NOTE: The package "dev"/"start" scripts run src/index.ts (Genkit flow server
+ * on PORT, default 3400 / 3101). This file is the legacy direct-bypass server
+ * on port 3400; keep both entries in sync.
+ */
 const app = express();
-app.use(cors()); 
+app.use(cors());
 app.use(express.json());
 
-const PORT = 3400;
+const PORT = Number(process.env.PORT) || 3400;
 
 console.log('--- [FOUNDRY PRODUCTION SERVER - MASTER CORE] ---');
+
+function hasApiKey(res: express.Response): boolean {
+  if (!getZhipuApiKey()) {
+    res.status(503).json({ error: 'ZHIPUAI_API_KEY is not configured' });
+    return false;
+  }
+  return true;
+}
 
 /**
  * HEALTH CHECK
@@ -19,45 +34,23 @@ app.get('/health', (req, res) => res.send('OK'));
  * VISUAL FORGE ENDPOINT
  */
 app.post('/visualForgeFlow', async (req, res) => {
-  const { data } = req.body;
+  if (!hasApiKey(res)) return;
+
+  const { data } = req.body || {};
   if (!data || !data.neuralSeed) return res.status(400).json({ error: "Missing data.neuralSeed" });
 
-  const apiKey = process.env.GOOGLE_GENAI_API_KEY;
-  let model = "gemini-2.5-flash"; 
   const basePrompt = `BASICGLITCH_SIGNAL_INPUT: "${data.neuralSeed}"\nINFUSION_PROTOCOL: ${data.infusionType}\nCreate a high-definition Tech-Noir vision description.`;
 
-  async function callGemini(modelId: string) {
-    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent?key=${apiKey}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ contents: [{ parts: [{ text: basePrompt }] }] })
-    });
-    const result: any = await response.json();
-    if (!response.ok) throw new Error(JSON.stringify(result));
-    return result.candidates[0].content.parts[0].text;
-  }
-
   try {
-    let forensicLog;
-    try {
-      forensicLog = await callGemini("gemini-2.5-flash");
-    } catch (e: any) {
-      console.warn("[QUOTA] Gemini 2.5 Exhausted, attempting 2.0-Flash...");
-      try {
-        forensicLog = await callGemini("gemini-2.0-flash");
-      } catch (e2: any) {
-        console.warn("[QUOTA] Gemini 2.0 Exhausted, attempting 3-Flash-Preview...");
-        forensicLog = await callGemini("gemini-3-flash-preview");
-      }
-    }
+    const analysisLog = await callZhipu(basePrompt);
 
     // POLLINATIONS.AI INTEGRATION (Optimized)
-    const cleanSubject = data.neuralSeed.substring(0, 100);
-    const infusionBoost = data.infusionType === 'BROBOTICUS_VOID' ? 'Cyberpunk robot, obsidian glass, void background' : 
-                         data.infusionType === 'NEON_SURREAL' ? 'Vivid neon colors, melting digital textures' : 
+    const cleanSubject = String(data.neuralSeed).substring(0, 100);
+    const infusionBoost = data.infusionType === 'BROBOTICUS_VOID' ? 'Cyberpunk robot, obsidian glass, void background' :
+                         data.infusionType === 'NEON_SURREAL' ? 'Vivid neon colors, melting digital textures' :
                          'Intricate PCB circuitry, gold fractals';
 
-    const imagePrompt = `${cleanSubject}, ${infusionBoost}, tech-noir style, cinematic lighting, 4k, hyper-detailed`;
+    const imagePrompt = `${cleanSubject}, ${infusionBoost}, tech-noir style, cinematic lighting, 4k, highly detailed`;
     const encodedPrompt = encodeURIComponent(imagePrompt);
     const randomSeed = Math.floor(Math.random() * 1000000);
     const generatedImageUrl = `https://image.pollinations.ai/prompt/${encodedPrompt}?width=1024&height=1024&model=flux&nologo=true&seed=${randomSeed}`;
@@ -65,7 +58,7 @@ app.post('/visualForgeFlow', async (req, res) => {
     res.json({
       result: {
         imageUrl: generatedImageUrl,
-        forensicLog: forensicLog
+        analysisLog: analysisLog
       }
     });
   } catch (error: any) {
@@ -78,12 +71,13 @@ app.post('/visualForgeFlow', async (req, res) => {
  * FOUNDRY X - VIRAL THREAD ENGINE
  */
 app.post('/foundryX', async (req, res) => {
-  const { topic, samples } = req.body;
-  const apiKey = process.env.GOOGLE_GENAI_API_KEY;
-  const model = "gemini-2.5-flash"; 
+  if (!hasApiKey(res)) return;
+
+  const { topic, samples } = req.body || {};
+  if (!topic) return res.status(400).json({ error: 'Missing topic' });
 
   const threadPrompt = `
-    ROLE: Expert Content Strategist / Tech-Noir Ghostwriter.
+    ROLE: Expert Content Strategist / Tech-Noir Writer.
     TASK: Generate a 7-tweet viral Twitter thread.
     TOPIC: ${topic}
     SAMPLES: ${samples || 'Foundry Standard'}
@@ -91,13 +85,8 @@ app.post('/foundryX', async (req, res) => {
   `;
 
   try {
-    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ contents: [{ parts: [{ text: threadPrompt }] }] })
-    });
-    const result: any = await response.json();
-    res.json({ thread: result.candidates[0].content.parts[0].text });
+    const thread = await callZhipu(threadPrompt);
+    res.json({ thread });
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }
@@ -107,9 +96,10 @@ app.post('/foundryX', async (req, res) => {
  * POD SEO METADATA ENGINE
  */
 app.post('/podSEO', async (req, res) => {
-  const { topic } = req.body;
-  const apiKey = process.env.GOOGLE_GENAI_API_KEY;
-  const model = "gemini-2.5-flash"; 
+  if (!hasApiKey(res)) return;
+
+  const { topic } = req.body || {};
+  if (!topic) return res.status(400).json({ error: 'Missing topic' });
 
   const podPrompt = `
     TASK: Generate POD metadata for: ${topic}
@@ -117,13 +107,7 @@ app.post('/podSEO', async (req, res) => {
   `;
 
   try {
-    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ contents: [{ parts: [{ text: podPrompt }] }] })
-    });
-    const result: any = await response.json();
-    const text = result.candidates[0].content.parts[0].text;
+    const text = await callZhipu(podPrompt, { temperature: 0.4 });
     const jsonMatch = text.match(/\{[\s\S]*\}/);
     if (!jsonMatch) throw new Error("No JSON found");
     res.json(JSON.parse(jsonMatch[0].trim()));

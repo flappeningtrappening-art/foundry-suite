@@ -1,10 +1,10 @@
 # Spectre Real Estate Audits - Project Brain
 
 ## 1. Core Vision
-A high-RPM, faceless YouTube channel focused on **Forensic Real Estate Analysis**. The channel exposes hidden financial risks, special assessments, and valuation cliffs in global luxury markets using the "Spectre Intel" AI persona.
+A high-RPM, faceless YouTube channel focused on **Real Estate Document Analysis**. The channel exposes hidden financial risks, special assessments, and valuation cliffs in global luxury markets using the "Spectre Intel" AI persona.
 
 ## 2. Technical Stack & Workflow
-- **Data Ingestion:** GLM-4.6v-flash (Forensic Chain) for analyzing listings and news.
+- **Data Ingestion:** GLM-4.6v-flash (analysis chain) for analyzing listings and news.
 - **Scripting:** `foundry-suite/agent_manifest.py` (The Whistleblower Persona).
 - **Voiceover:** ElevenLabs (Elite AI Narration).
 - **Visuals:** InVideo AI, Pexels, and custom HUD overlays.
@@ -12,11 +12,11 @@ A high-RPM, faceless YouTube channel focused on **Forensic Real Estate Analysis*
 
 ## 3. Channel Branding
 ### YouTube 'About' Section:
-Welcome to **Spectre Real Estate Audits**—the financial whistleblower for luxury investors. We don’t just browse listings; we perform deep-tissue forensic audits. Using our proprietary **Spectre Intel** suite, we identify hidden special assessments, valuation cliffs, and the 'hidden truths' behind the glitz of Miami, New York, and London luxury property. We don't do 'tours.' We do forensic scrutiny.
+Welcome to **Spectre Real Estate Audits**—the financial whistleblower for luxury investors. We don’t just browse listings; we perform detailed reviews. Using our proprietary **Spectre Intel** suite, we identify hidden special assessments, valuation cliffs, and the 'hidden truths' behind the glitz of Miami, New York, and London luxury property. We don't do 'tours.' We check every document.
 
 ## 4. High-RPM Strategy
 - **Niche:** Luxury Real Estate & Finance (Targeting $15-$40 CPM).
-- **Edge:** "The Forensic Auditor" - Moving beyond "Luxury Tours" to "Liability Audits."
+- **Edge:** "The Property Auditor" - Moving beyond "Luxury Tours" to "Liability Audits."
 - **Retention Hook:** Focusing on the "2026 Condo Cliff" and "Special Assessments" (Financial Fear/Urgency).
 - **Frequency:** 2-3 High-Quality Audits per week.
 

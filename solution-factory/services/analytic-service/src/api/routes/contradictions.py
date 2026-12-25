@@ -23,5 +23,7 @@ async def detect_contradictions(request: ContradictionRequest):
             document_ids=request.document_ids
         )
         return result
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

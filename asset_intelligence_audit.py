@@ -4,14 +4,19 @@ import json
 import re
 from supabase import create_client, Client
 from dotenv import load_dotenv
-import litellm
+import httpx
 
-# Load config
-load_dotenv("foundry-suite/solution-factory/services/analytic-service/.env")
+# Load config (path is relative to this script, not the current directory)
+ROOT_DIR = os.path.dirname(os.path.abspath(__file__))
+load_dotenv(os.path.join(ROOT_DIR, "solution-factory", "services", "analytic-service", ".env"))
 
 SUPABASE_URL = os.getenv("SUPABASE_URL")
 SUPABASE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY")
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+ZHIPUAI_API_KEY = os.getenv("ZHIPUAI_API_KEY")
+ZHIPUAI_API_BASE = os.getenv("ZHIPUAI_API_BASE", "https://open.bigmodel.cn/api/paas/v4/")
+
+if not SUPABASE_URL or not SUPABASE_KEY or not ZHIPUAI_API_KEY:
+    raise SystemExit("Missing SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, or ZHIPUAI_API_KEY in analytic-service/.env")
 
 supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
 
@@ -29,13 +34,15 @@ async def run_intel_audit(query):
     print("  OBJECTIVE: " + query.upper())
     print("═"*100 + "\n")
     
-    # 1. Generate Embedding
-    response = litellm.embedding(
-        model="gemini/text-embedding-004",
-        input=query,
-        api_key=GEMINI_API_KEY
+    # 1. Generate Embedding (must match the 1024-dim ZhipuAI embedding-3 used at ingest)
+    response = httpx.post(
+        f"{ZHIPUAI_API_BASE.rstrip('/')}/embeddings",
+        headers={"Authorization": f"Bearer {ZHIPUAI_API_KEY}"},
+        json={"model": "embedding-3", "input": query, "dimensions": 1024},
+        timeout=60.0,
     )
-    query_vector = response.data[0]['embedding']
+    response.raise_for_status()
+    query_vector = response.json()["data"][0]["embedding"]
 
     # 2. Precision Hybrid Search
     try:
@@ -85,11 +92,12 @@ async def run_intel_audit(query):
             
             if artisan_features:
                 print(f"\n  ✨ ARTISAN & ARCHITECTURAL FEATURES:")
-                for feature in artisan_features[:2]:
+                for feature in artisan_features[:2]: # Show top 2
                     print(f"     » {feature}")
 
+            metadata = doc.get('metadata') or {}
             print(f"\n  ANALYSIS: System confirms high ROI potential via {len(structural_upgrades)} mechanical updates.")
-            print(f"  METADATA: [DocRef: {str(doc.get('id'))[:8]}] [Page: {doc.get('metadata', {}).get('page')}]")
+            print(f"  METADATA: [DocRef: {str(doc.get('id'))[:8]}] [Page: {metadata.get('page')}]")
             print("═"*100 + "\n")
 
     except Exception as e:

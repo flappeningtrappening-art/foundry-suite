@@ -1,5 +1,4 @@
 "use client";
-export const dynamic = "force-dynamic";
 
 import React, { useState, useEffect } from "react";
 import { createClient } from "@/lib/supabase/client";
@@ -46,9 +45,9 @@ export default function SharedVault() {
         <div>
           <h1 className="text-3xl font-bold tracking-tighter italic uppercase text-primary flex items-center gap-3">
             <Database className="w-8 h-8" />
-            Yokoten Truth Vault
+            Shared Findings
           </h1>
-          <p className="text-muted-foreground text-xs font-bold uppercase tracking-[0.2em]">Cross-Agent Intelligence Repository</p>
+          <p className="text-muted-foreground text-xs font-bold uppercase tracking-[0.2em]">Saved findings from all cases</p>
         </div>
         <div className="flex gap-2">
           {["all", "fact", "contradiction", "anomaly"].map((t) => (
@@ -76,7 +75,7 @@ export default function SharedVault() {
           <div className="h-64 flex flex-col items-center justify-center bg-zinc-50 rounded-xl border border-dashed border-zinc-200">
             <Database className="w-12 h-12 text-zinc-200 mb-4" />
             <p className="text-xs font-bold uppercase tracking-widest text-zinc-400">The vault is currently empty.</p>
-            <p className="text-[10px] text-zinc-400 mt-1">Run an agent to populate the shared truth layer.</p>
+            <p className="text-[10px] text-zinc-400 mt-1">Run an analysis to add findings here.</p>
           </div>
         ) : (
           filteredFindings.map((finding) => (
@@ -143,7 +142,7 @@ export default function SharedVault() {
                     <div className="flex items-center gap-2 ml-auto">
                       {finding.is_verified ? (
                         <span className="flex items-center gap-1 text-[8px] font-bold text-green-600 uppercase bg-green-50 px-2 py-1 rounded">
-                          <CheckCircle2 className="w-3 h-3" /> Jidoka Verified
+                          <CheckCircle2 className="w-3 h-3" /> Human Verified
                         </span>
                       ) : (
                         <span className="text-[8px] font-bold text-zinc-400 uppercase italic">Awaiting Human-In-Loop</span>

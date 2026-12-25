@@ -11,24 +11,25 @@
   "keywords": [
     "genkit",
     "ai",
-    "gemini"
+    "zhipuai",
+    "glm"
   ],
   "author": "Foundry Suite",
   "license": "ISC",
+  "engines": {
+    "node": ">=20.19.0"
+  },
   "dependencies": {
-    "@genkit-ai/ai": "^0.9.12",
-    "@genkit-ai/core": "^0.9.12",
-    "@genkit-ai/googleai": "^1.28.0",
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
     "cors": "^2.8.6",
     "express": "^5.2.1",
-    "genkit": "^1.28.0",
+    "genkit": "^1.45.0",
     "zod": "^3.23.0"
   },
   "devDependencies": {
     "@types/node": "^20.11.0",
-    "genkit-cli": "^0.9.12",
+    "genkit-cli": "^1.46.0",
     "tsx": "^4.7.0",
     "typescript": "^5.3.0"
   }

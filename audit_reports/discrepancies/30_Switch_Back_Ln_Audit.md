@@ -1,4 +1,4 @@
-# SPECTRE INTEL | FORENSIC DISCREPANCY REPORT
+# SPECTRE INTEL | DISCREPANCY REPORT
 ## TARGET: 30 Switch Back Ln, Cloudcroft, NM 88317
 ## PARCEL ID: R036158
 ## DATE: 2026-02-13
@@ -15,13 +15,13 @@ This property exhibits a significant **Valuation Divergence** between the asking
 #### **A. THE TAX SHOCK (High Stakes)**
 *   **Listing Claimed Tax:** $1,409 (based on $86,420 taxable value).
 *   **Actual Estimated Market Tax:** $1,860+ (32% increase).
-*   **Forensic Root Cause:** New Mexico law caps assessment increases at 3% per year for the current owner. Upon sale, this cap resets to the current market value (Asking: $343,000). The buyer will see an immediate and permanent jump in carrying costs that is not reflected in the listing's "Current Tax" field.
+*   **Root Cause:** New Mexico law caps assessment increases at 3% per year for the current owner. Upon sale, this cap resets to the current market value (Asking: $343,000). The buyer will see an immediate and permanent jump in carrying costs that is not reflected in the listing's "Current Tax" field.
 
 #### **B. THE LAND OWNERSHIP ILLUSION**
 *   **Structure Size:** 1,183 sqft.
 *   **Lot Size:** 862 sqft.
 *   **Analysis:** The building is 1.37x larger than the lot. 
-*   **Forensic Risk:** This confirms zero land ownership. The "peaceful, forested area" mentioned in the description is strictly common area controlled by the POA. Any alterations to the exterior or "patio" are subject to strict third-party oversight, a fact often minimized in "easy living" marketing copy.
+*   **Risk:** This confirms zero land ownership. The "peaceful, forested area" mentioned in the description is strictly common area controlled by the POA. Any alterations to the exterior or "patio" are subject to strict third-party oversight, a fact often minimized in "easy living" marketing copy.
 
 #### **C. DEFERRED INFRASTRUCTURE OBSOLESCENCE**
 *   **Cooling:** None.
@@ -31,7 +31,7 @@ This property exhibits a significant **Valuation Divergence** between the asking
 
 ---
 
-### **3. INVESTOR ROI IMPACT (Mura/Muri Check)**
+### **3. INVESTOR ROI IMPACT (Risk Check)**
 *   **Zestimate vs Asking:** Asking price ($343k) is **$12,300 higher** than the market estimate ($330.7k).
 *   **Capital Velocity:** The 55.6% jump in assessment between 2023 and 2024 suggests the county is already aggressively pursuing this subdivision for revenue.
 

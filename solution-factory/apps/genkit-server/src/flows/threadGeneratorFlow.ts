@@ -1,6 +1,6 @@
 import { z } from 'genkit';
 import { ai } from '../genkit';
-import { forensicTool } from '../tools/forensicTool';
+import { runAnalysis } from '../tools/analysisTool';
 
 export const threadGeneratorFlow = ai.defineFlow(
   {
@@ -44,7 +44,7 @@ export const threadGeneratorFlow = ai.defineFlow(
 
     Generate the thread now.`;
 
-    const result = await forensicTool({
+    const result = await runAnalysis({
       query: query,
       includeGeneralKnowledge: true // Use the brain's knowledge base
     });

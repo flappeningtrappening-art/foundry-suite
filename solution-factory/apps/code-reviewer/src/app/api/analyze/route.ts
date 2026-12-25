@@ -15,7 +15,9 @@ export async function POST(request: Request) {
 
   try {
     // Delegate to the Python Analytic Service
-    const analyticServiceUrl = process.env.ANALYTIC_SERVICE_URL || "http://localhost:8000/api/v1/analyze";
+    const analyticServiceUrl = (process.env.ANALYTIC_SERVICE_URL || "http://localhost:8000/api/v1/analyze")
+      .trim()
+      .replace(/\/+$/, "") + "/";
     
     const response = await fetch(analyticServiceUrl, {
       method: "POST",
@@ -26,13 +28,19 @@ export async function POST(request: Request) {
         query,
         case_id: caseId,
         user_id: user.id, // Pass authenticated user ID
-        include_general_knowledge: includeGeneralKnowledge,
+        include_general_knowledge: includeGeneralKnowledge || false,
       }),
     });
 
     if (!response.ok) {
-      const errorData = await response.json();
-      throw new Error(errorData.detail || "Analytic Service failed");
+      const errorText = await response.text();
+      let detail = errorText;
+      try {
+        detail = JSON.parse(errorText).detail || errorText;
+      } catch {
+        // keep raw text
+      }
+      throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
     }
 
     const data = await response.json();

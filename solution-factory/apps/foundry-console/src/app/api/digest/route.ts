@@ -1,101 +1,75 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { createClient as createAdminClient } from "@supabase/supabase-js";
-import { GoogleGenerativeAI } from "@google/generative-ai";
 
 export const dynamic = "force-dynamic";
 
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY!); 
+function analyticBaseUrl() {
+  const raw = (process.env.ANALYTIC_SERVICE_URL || "http://localhost:8000/api/v1/analyze")
+    .trim()
+    .replace(/\/+$/, "");
+  const match = raw.match(/^(https?:\/\/[^/]+)(\/api\/v1)?/i);
+  return match ? `${match[1]}${match[2] || "/api/v1"}` : "http://localhost:8000/api/v1";
+}
 
-const supabaseAdmin = createAdminClient(
-  process.env.SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
-
+// All apps share one ingestion path (the Python analytic service), so chunks
+// are embedded with the same model and 1024 dimensions (ZhipuAI embedding-3)
+// that queries use.
 export async function POST(request: Request) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
 
-  if (!user) return new NextResponse("Unauthorized", { status: 401 });
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const { documentId } = await request.json();
+  let body: any;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+  }
+
+  const documentId = body?.documentId;
+  if (!documentId) {
+    return NextResponse.json({ error: "Missing documentId" }, { status: 400 });
+  }
+
+  const { data: doc, error: docError } = await supabase
+    .from("case_documents")
+    .select("id")
+    .eq("id", documentId)
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  if (docError) return NextResponse.json({ error: docError.message }, { status: 500 });
+  if (!doc) return NextResponse.json({ error: "Document not found" }, { status: 404 });
 
   try {
-    const { data: doc } = await supabase
-      .from("case_documents")
-      .select("*")
-      .eq("id", documentId)
-      .single();
+    const ingestUrl = `${analyticBaseUrl()}/ingest/process-document`;
+    console.log(`📡 Triggering Ingestion for ${documentId} at ${ingestUrl}`);
 
-    if (!doc) throw new Error("Document not found");
-
-    // 1. Download the PDF from storage
-    const { data: fileData, error: downloadError } = await supabase.storage
-      .from("case-files")
-      .download(doc.storage_path);
-
-    if (downloadError) throw downloadError;
-
-    // 2. Send to Python Service for Forensic Parsing
-    const analyticBaseUrl = process.env.ANALYTIC_SERVICE_URL?.replace("/api/v1/analyze", "") || "http://localhost:8000";
-    const formData = new FormData();
-    const blob = new Blob([fileData], { type: "application/pdf" });
-    formData.append("file", blob, doc.file_name);
-
-    const parseResponse = await fetch(`${analyticBaseUrl}/api/v1/ingest/parse-pdf`, {
+    const response = await fetch(ingestUrl, {
       method: "POST",
-      body: formData
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        document_id: documentId,
+        user_id: user.id,
+      }),
     });
 
-    if (!parseResponse.ok) {
-      const errorText = await parseResponse.text();
-      throw new Error(`Python Ingest Node failed: ${errorText}`);
+    const text = await response.text();
+    if (!response.ok) {
+      console.error("Hub Digest Error:", response.status, text);
+      return NextResponse.json({ error: "Ingestion service failed" }, { status: 502 });
     }
 
-    const parseData = await parseResponse.json();
-    const markdown = parseData.markdown || "";
-    const page_count = parseData.page_count || 1;
-
-    // 3. Process markdown into chunks and embed
-    // We use text-embedding-004 which Gemini likes for forensic accuracy
-    const model = genAI.getGenerativeModel({ model: "text-embedding-004" });
-    
-    // Split by double newlines or logical sections
-    const chunks = markdown.split(/\n\n+/).filter((c: string) => c.trim().length > 50);
-
-    for (let i = 0; i < chunks.length; i++) {
-      const chunk = chunks[i].trim();
-      
-      try {
-        const result = await model.embedContent(chunk);
-        const embedding = result.embedding.values;
-
-        await supabaseAdmin.from("document_sections").insert({
-          document_id: documentId,
-          case_id: doc.case_id,
-          user_id: user.id,
-          content: `[Section: ${i + 1}] ${chunk}`,
-          embedding: embedding,
-          metadata: { section: i + 1, engine: "robust_v1" }
-        });
-      } catch (embedError) {
-        console.error(`Embedding failed for chunk ${i}:`, embedError);
-      }
+    let data: any = {};
+    try {
+      data = text ? JSON.parse(text) : {};
+    } catch {
+      data = { raw: text };
     }
-
-    // 4. Update the document record
-    await supabaseAdmin
-      .from("case_documents")
-      .update({
-        content_text: markdown,
-        metadata: { status: "ready", pages: page_count, engine: "robust_v1" }
-      })
-      .eq("id", documentId);
-
-    return NextResponse.json({ success: true, chunks: chunks.length });
-
+    return NextResponse.json(data);
   } catch (error: any) {
     console.error("Hub Digest Error:", error);
-    return new NextResponse(JSON.stringify({ error: error.message }), { status: 500 });
+    return NextResponse.json({ error: error.message || "Ingestion request failed" }, { status: 500 });
   }
 }

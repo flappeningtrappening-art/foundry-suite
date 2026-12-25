@@ -19,5 +19,7 @@ async def perform_root_cause_analysis(request: RootCauseRequest):
             finding_id=request.finding_id
         )
         return result
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

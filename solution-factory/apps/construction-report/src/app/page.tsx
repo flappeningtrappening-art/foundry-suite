@@ -1,5 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
-import { redirect } from "next/navigation";
+import GeneratorPage from "./generator-page";
 
 export default async function Home() {
   const supabase = await createClient();
@@ -8,9 +8,5 @@ export default async function Home() {
     data: { user },
   } = await supabase.auth.getUser();
 
-  if (user) {
-    redirect("/dashboard");
-  } else {
-    redirect("/login");
-  }
+  return <GeneratorPage user={user} />;
 }

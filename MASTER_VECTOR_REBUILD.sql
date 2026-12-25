@@ -1,6 +1,6 @@
--- THE FOUNDRY | MASTER VECTOR REBUILD (TPS v1.0)
+-- THE FOUNDRY | MASTER VECTOR REBUILD
 -- This script clears the '3072 dimension' ghost by dropping all indexes and functions
--- and rebuilding them strictly for 768 dimensions (Gemini standard).
+-- and rebuilding them strictly for 1024 dimensions (ZhipuAI embedding-3).
 
 -- 1. DROP ALL POTENTIAL VECTOR INDEXES
 -- We drop these to clear the dimension mismatch error
@@ -9,14 +9,16 @@ DROP INDEX IF EXISTS document_sections_embedding_hnsw_idx;
 
 -- 2. DROP AND RE-CREATE RPC FUNCTIONS
 DROP FUNCTION IF EXISTS public.match_document_sections(vector, double precision, integer, uuid);
+DROP FUNCTION IF EXISTS public.match_document_sections(vector, double precision, integer, uuid, uuid);
 DROP FUNCTION IF EXISTS public.hybrid_search(text, vector, integer, double precision, double precision, integer);
 
--- 3. REBUILD: match_document_sections (Strict 768)
+-- 3. REBUILD: match_document_sections (Strict 1024)
 CREATE OR REPLACE FUNCTION public.match_document_sections (
-  query_embedding vector(768),
+  query_embedding vector(1024),
   match_threshold float,
   match_count int,
-  filter_case_id uuid
+  filter_case_id uuid,
+  filter_user_id uuid default null
 )
 returns table (
   id uuid,
@@ -26,7 +28,7 @@ returns table (
   file_name text
 )
 language plpgsql
-SET search_path = public
+SET search_path = public, extensions
 as $$
 begin
   return query
@@ -40,15 +42,16 @@ begin
   join case_documents on document_sections.document_id = case_documents.id
   where 1 - (document_sections.embedding <=> query_embedding) > match_threshold
   and (document_sections.case_id = filter_case_id OR filter_case_id = '00000000-0000-0000-0000-000000000000')
+  and (filter_user_id is null or case_documents.user_id = filter_user_id)
   order by document_sections.embedding <=> query_embedding
   limit match_count;
 end;
 $$;
 
--- 4. REBUILD: hybrid_search (Strict 768)
+-- 4. REBUILD: hybrid_search (Strict 1024)
 CREATE OR REPLACE FUNCTION public.hybrid_search(
   query_text text,
-  query_embedding vector(768),
+  query_embedding vector(1024),
   match_count int,
   full_text_weight float default 1.0,
   semantic_weight float default 1.0,
@@ -56,7 +59,7 @@ CREATE OR REPLACE FUNCTION public.hybrid_search(
 )
 returns setof public.document_sections
 language sql
-SET search_path = public
+SET search_path = public, extensions
 as $$
 with full_text as (
   select
@@ -72,7 +75,7 @@ with full_text as (
 semantic as (
   select
     id,
-    row_number() over (order by embedding <#> query_embedding) as rank_ix
+    row_number() over (order by embedding <=> query_embedding) as rank_ix
   from
     document_sections
   order by rank_ix
@@ -94,7 +97,8 @@ limit
   least(match_count, 30)
 $$;
 
--- 5. RE-CREATE INDEX (Strict 768 dimension)
--- Using HNSW for performance
-CREATE INDEX ON document_sections USING hnsw (embedding vector_cosine_ops)
+-- 5. RE-CREATE INDEX (Strict 1024 dimensions)
+-- Using HNSW for performance (cosine distance, matches hybrid_search ordering)
+CREATE INDEX IF NOT EXISTS document_sections_embedding_hnsw_idx ON document_sections
+USING hnsw (embedding vector_cosine_ops)
 WITH (m = 16, ef_construction = 64);

@@ -1,6 +1,6 @@
 # REDBUBBLE STORE SETUP CHECKLIST (BasicGlitch)
 
-To consider your store "live" and searchable, Redbubble requires these 5 Genba items. I have provided the content for the ones I can automate.
+To consider your store "live" and searchable, Redbubble requires these 5 items. I have provided the content for the ones I can automate.
 
 ---
 
@@ -14,7 +14,7 @@ To consider your store "live" and searchable, Redbubble requires these 5 Genba i
 
 ### **3. Shop Bio (Automated - COPY/PASTE BELOW)**
 **Copy this to your Redbubble Profile Bio:**
-> "BasicGlitch is a Cyber-Eclectic Surrealism project originating from the high deserts of New Mexico. We specialize in Tech-Noir visions, forensic bots, and soul-infused machinery. Every design is a shard of a deeper narrative, a forensic record of a future that hasn't happened yet. Win and Keep Winning."
+> "BasicGlitch is a Cyber-Eclectic Surrealism project originating from the high deserts of New Mexico. We specialize in Tech-Noir visions, robot detectives, and soul-infused machinery. Every design is a shard of a deeper narrative, a record of a future that hasn't happened yet. Win and Keep Winning."
 
 ### **4. Payment Details (Manual)**
 *   **Action:** Verify your email and add your PayPal/Bank details.
@@ -23,7 +23,7 @@ To consider your store "live" and searchable, Redbubble requires these 5 Genba i
 ### **5. Upload 5 Designs (Ready to flow)**
 *   **Threshold:** Redbubble typically requires 5 public designs before your "Shop" page is indexed by Google.
 *   **Design 1:** **Obsidian Scribe** (Metadata ready in `foundry-suite/pod_assets/obsidian_scribe/metadata.json`)
-*   **Design 2-5:** I can generate 4 more "Forensic Bot" variants in 10 minutes to clear this hurdle.
+*   **Design 2-5:** I can generate 4 more "Robot Detective" variants in 10 minutes to clear this hurdle.
 
 ---
 
